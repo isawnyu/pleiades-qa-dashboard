@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pleiades Data Quality Dashboard</title>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #656d76;
+      --accent: #2b5c8f;
+      --accent-soft: #eef4fa;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 1.25rem 2rem;
+    }
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 1.5rem 2rem 3rem;
+    }
+    header .container {
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.75rem;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.4rem;
+      font-weight: 650;
+    }
+    .meta {
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .kpi-card:hover { border-color: var(--accent); }
+    .kpi-card.total {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      cursor: default;
+    }
+    .kpi-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+    }
+    .kpi-value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin-top: 0.25rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Panels */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .panel h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.1rem;
+    }
+
+    /* Report Tabs */
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .tab-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.45rem 0.8rem;
+      font-size: 0.875rem;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .report-pane { display: none; }
+    .report-pane.active { display: block; }
+
+    .pane-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+    .pane-desc {
+      margin: 0.25rem 0 0;
+      color: var(--muted);
+      font-size: 0.925rem;
+    }
+    .search-box {
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.9rem;
+      min-width: 260px;
+    }
+
+    /* Data Table */
+    .table-wrap {
+      overflow-x: auto;
+      max-height: 560px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+    table.data-table th {
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      text-align: left;
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+    }
+    table.data-table td {
+      padding: 0.55rem 0.75rem;
+      border-bottom: 1px solid #eaeef2;
+      vertical-align: top;
+    }
+    table.data-table tr:hover td { background: #f9fbfd; }
+    table.data-table a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    table.data-table a:hover { text-decoration: underline; }
+    .footnote {
+      margin-top: 0.65rem;
+      font-size: 0.825rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>Pleiades Gazetteer — Data Quality Dashboard</h1>
+      <div class="meta">
+        Source: <a href="https://github.com/isawnyu/pleiades.datasets/tree/main/data/data_quality" target="_blank" rel="noopener">isawnyu/pleiades.datasets</a>
+        &middot; Built {{ generated_at }}
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Summary KPI Cards -->
+    <section class="kpi-grid">
+      <div class="kpi-card total">
+        <div class="kpi-label">Total Flagged Entries</div>
+        <div class="kpi-value">{{ "{:,}".format(total_issues) }}</div>
+      </div>
+      {% for r in reports %}
+      <div class="kpi-card" onclick="selectTab('{{ r.slug }}')">
+        <div class="kpi-label">{{ r.title }}</div>
+        <div class="kpi-value">{{ "{:,}".format(r.count) }}</div>
+      </div>
+      {% endfor %}
+    </section>
+
+    <!-- Overview Bar Chart -->
+    <section class="panel">
+      <h2>Issue Counts by Category</h2>
+      {{ overview_chart_html | safe }}
+    </section>
+
+    <!-- Interactive Report Inspector -->
+    <section class="panel" id="inspector">
+      <h2>Report Details</h2>
+      <div class="tab-bar" role="tablist">
+        {% for r in reports %}
+        <button
+          type="button"
+          class="tab-btn {% if loop.first %}active{% endif %}"
+          data-slug="{{ r.slug }}"
+          onclick="selectTab('{{ r.slug }}')"
+        >
+          {{ r.title }} ({{ "{:,}".format(r.count) }})
+        </button>
+        {% endfor %}
+      </div>
+
+      {% for r in reports %}
+      <div class="report-pane {% if loop.first %}active{% endif %}" id="pane-{{ r.slug }}">
+        <div class="pane-header">
+          <div>
+            <strong>{{ r.filename }}</strong>
+            <p class="pane-desc">{{ r.description }}</p>
+          </div>
+          <input
+            type="search"
+            class="search-box"
+            placeholder="Filter rows (ID, title, URI)..."
+            oninput="filterTable('table-{{ r.slug }}', this.value)"
+          />
+        </div>
+
+        <div class="table-wrap">
+          {{ r.table_html | safe }}
+        </div>
+
+        <div class="footnote">
+          Showing {{ "{:,}".format(r.shown_count) }} of {{ "{:,}".format(r.count) }} rows.
+          <a href="{{ r.raw_url }}" target="_blank" rel="noopener">Download full CSV</a>
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+  </main>
+
+  <script>
+    function selectTab(slug) {
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.slug === slug);
+      });
+      document.querySelectorAll(".report-pane").forEach((pane) => {
+        pane.classList.toggle("active", pane.id === "pane-" + slug);
+      });
+      document.getElementById("inspector").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function filterTable(tableId, query) {
+      const table = document.getElementById(tableId);
+      if (!table) return;
+      const needle = query.trim().toLowerCase();
+      const rows = table.querySelectorAll("tbody tr");
+      rows.forEach((row) => {
+        const match = !needle || row.textContent.toLowerCase().includes(needle);
+        row.style.display = match ? "" : "none";
+      });
+    }
+  </script>
+</body>
+</html>

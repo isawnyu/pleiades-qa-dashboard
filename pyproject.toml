@@ -1,0 +1,21 @@
+[project]
+name = "pleiades-qa-dashboard"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Tom Elliott", email = "ipse@paregorios.org" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "jinja2>=3.1.6",
+    "pandas>=3.1.1",
+    "plotly>=7.1.0",
+]
+
+[project.scripts]
+pleiades-qa-dashboard = "pleiades_qa_dashboard:main"
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14.0"]
+build-backend = "uv_build"
