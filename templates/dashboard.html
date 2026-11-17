@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Pleiades Data Quality Dashboard</title>
+  <title>Pleiades Data Quality & Bibliography Dashboard</title>
   <style>
     :root {
       --bg: #f6f8fa;
@@ -146,7 +146,7 @@
       border: 1px solid var(--border);
       border-radius: 6px;
       font-size: 0.9rem;
-      min-width: 260px;
+      min-width: 280px;
     }
 
     /* Data Table */
@@ -169,6 +169,7 @@
       padding: 0.6rem 0.75rem;
       border-bottom: 1px solid var(--border);
       font-weight: 600;
+      white-space: nowrap;
     }
     table.data-table td {
       padding: 0.55rem 0.75rem;
@@ -182,6 +183,13 @@
       font-weight: 500;
     }
     table.data-table a:hover { text-decoration: underline; }
+    table.data-table code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85em;
+      background: #f3f4f6;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+    }
     .footnote {
       margin-top: 0.65rem;
       font-size: 0.825rem;
@@ -192,10 +200,10 @@
 <body>
   <header>
     <div class="container">
-      <h1>Pleiades Gazetteer — Data Quality Dashboard</h1>
+      <h1>Pleiades Gazetteer — Data Quality & Bibliography Dashboard</h1>
       <div class="meta">
-        Source: <a href="https://github.com/isawnyu/pleiades.datasets/tree/main/data/data_quality" target="_blank" rel="noopener">isawnyu/pleiades.datasets</a>
-        &middot; Built {{ generated_at }}
+        Source: <a href="https://github.com/isawnyu/pleiades.datasets/tree/main/data" target="_blank" rel="noopener">isawnyu/pleiades.datasets</a>
+        · Built {{ generated_at }}
       </div>
     </div>
   </header>
@@ -247,7 +255,7 @@
           <input
             type="search"
             class="search-box"
-            placeholder="Filter rows (ID, title, URI)..."
+            placeholder="Filter rows (PID, Zotero key, title, error)..."
             oninput="filterTable('table-{{ r.slug }}', this.value)"
           />
         </div>
@@ -258,7 +266,7 @@
 
         <div class="footnote">
           Showing {{ "{:,}".format(r.shown_count) }} of {{ "{:,}".format(r.count) }} rows.
-          <a href="{{ r.raw_url }}" target="_blank" rel="noopener">Download full CSV</a>
+          <a href="{{ r.raw_url }}" target="_blank" rel="noopener">Download raw file ({{ r.filename }})</a>
         </div>
       </div>
       {% endfor %}
