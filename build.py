@@ -25,6 +25,18 @@ DIST_DIR = BASE_DIR / "dist"
 TEMPLATE_DIR = BASE_DIR / "templates"
 MAX_TABLE_ROWS = 500  # Keep static HTML fast and lightweight in the browser
 
+# Coordinate column names (lowercase) to omit from tabular views
+EXCLUDED_COLUMNS = {
+    "lat",
+    "lon",
+    "lng",
+    "long",
+    "latitude",
+    "longitude",
+    "reprlat",
+    "reprlong",
+}
+
 
 @dataclass(frozen=True)
 class ReportSpec:
@@ -50,6 +62,20 @@ REPORTS: list[ReportSpec] = [
         filename="bad_place_type.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/bad_place_type.csv",
         description="Places using deprecated place/feature-type vocabulary terms.",
+    ),
+    ReportSpec(
+        slug="empty-description",
+        title="Empty Description",
+        filename="empty_description.csv",
+        raw_url=f"{DATA_QUALITY_BASE_URL}/empty_description.csv",
+        description="Places with completely blank summary description fields.",
+    ),
+    ReportSpec(
+        slug="inadequate-description",
+        title="Inadequate Description",
+        filename="inadequate_description.csv",
+        raw_url=f"{DATA_QUALITY_BASE_URL}/inadequate_description.csv",
+        description="Places with minimal or stub descriptions needing editorial expansion.",
     ),
     ReportSpec(
         slug="missing-accuracy",
@@ -87,11 +113,32 @@ REPORTS: list[ReportSpec] = [
         description="Legacy BAtlas entries with '?' in titles indicating uncertain identifications.",
     ),
     ReportSpec(
+        slug="references-invalid-zotero",
+        title="References w/ Invalid Zotero",
+        filename="references_with_invalid_zotero.csv",
+        raw_url=f"{DATA_QUALITY_BASE_URL}/references_with_invalid_zotero.csv",
+        description="Place bibliographic references pointing to malformed or unresolvable Zotero links.",
+    ),
+    ReportSpec(
+        slug="references-without-zotero",
+        title="References w/o Zotero",
+        filename="references_without_zotero.csv",
+        raw_url=f"{DATA_QUALITY_BASE_URL}/references_without_zotero.csv",
+        description="Place bibliographic citations lacking an associated Zotero library URI.",
+    ),
+    ReportSpec(
         slug="rough-not-unlocated",
         title="Rough Not Unlocated",
         filename="rough_not_unlocated.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/rough_not_unlocated.csv",
         description="Places not typed as 'unlocated' that report only rough positions.",
+    ),
+    ReportSpec(
+        slug="unelaborated-places",
+        title="Unelaborated Places",
+        filename="unelaborated_places.csv",
+        raw_url=f"{DATA_QUALITY_BASE_URL}/unelaborated_places.csv",
+        description="Stub place records lacking detailed names, locations, or historical context.",
     ),
     ReportSpec(
         slug="zotero-errors",
@@ -105,9 +152,15 @@ REPORTS: list[ReportSpec] = [
 
 
 def load_csv(spec: ReportSpec) -> pd.DataFrame:
-    """Fetch a CSV directly from GitHub, returning an empty DataFrame if unavailable."""
+    """Fetch a CSV directly from GitHub and drop latitude/longitude columns."""
     try:
-        return pd.read_csv(spec.raw_url, dtype=str).fillna("")
+        df = pd.read_csv(spec.raw_url, dtype=str).fillna("")
+        cols_to_drop = [
+            col for col in df.columns if str(col).strip().lower() in EXCLUDED_COLUMNS
+        ]
+        if cols_to_drop:
+            df = df.drop(columns=cols_to_drop)
+        return df
     except (urllib.error.URLError, pd.errors.EmptyDataError) as exc:
         print(f"[WARN] Could not load {spec.filename}: {exc}")
         return pd.DataFrame()
@@ -250,8 +303,8 @@ def build_overview_chart(summary_rows: list[dict[str, Any]]) -> str:
         cliponaxis=False,
     )
     fig.update_layout(
-        margin=dict(l=10, r=55, t=10, b=30),
-        height=370,
+        margin=dict(l=10, r=60, t=10, b=30),
+        height=480,
         plot_bgcolor="#ffffff",
         paper_bgcolor="#ffffff",
         font=dict(family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"),
