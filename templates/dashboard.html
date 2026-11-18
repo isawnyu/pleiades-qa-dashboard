@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Pleiades Data Quality & Bibliography Dashboard</title>
+  <title>Pleiades Gazetteer Data Quality Dashboard</title>
   <style>
     :root {
       --bg: #f6f8fa;
@@ -15,7 +16,10 @@
       --accent-soft: #eef4fa;
     }
 
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -29,11 +33,13 @@
       border-bottom: 1px solid var(--border);
       padding: 1.25rem 2rem;
     }
+
     .container {
       max-width: 1280px;
       margin: 0 auto;
       padding: 1.5rem 2rem 3rem;
     }
+
     header .container {
       padding: 0;
       display: flex;
@@ -42,11 +48,13 @@
       align-items: baseline;
       gap: 0.75rem;
     }
+
     h1 {
       margin: 0;
       font-size: 1.4rem;
       font-weight: 650;
     }
+
     .meta {
       font-size: 0.875rem;
       color: var(--muted);
@@ -59,6 +67,7 @@
       gap: 1rem;
       margin-bottom: 1.5rem;
     }
+
     .kpi-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -67,12 +76,17 @@
       cursor: pointer;
       transition: border-color 0.15s;
     }
-    .kpi-card:hover { border-color: var(--accent); }
+
+    .kpi-card:hover {
+      border-color: var(--accent);
+    }
+
     .kpi-card.total {
       background: var(--accent-soft);
       border-color: var(--accent);
       cursor: default;
     }
+
     .kpi-label {
       font-size: 0.8rem;
       font-weight: 600;
@@ -80,6 +94,7 @@
       letter-spacing: 0.03em;
       color: var(--muted);
     }
+
     .kpi-value {
       font-size: 1.75rem;
       font-weight: 700;
@@ -95,10 +110,12 @@
       padding: 1.25rem 1.5rem;
       margin-bottom: 1.5rem;
     }
+
     .panel h2 {
       margin: 0 0 0.75rem;
       font-size: 1.1rem;
     }
+
     .panel-hint {
       margin: -0.4rem 0 0.75rem;
       font-size: 0.85rem;
@@ -114,6 +131,7 @@
       padding-bottom: 0.75rem;
       margin-bottom: 1rem;
     }
+
     .tab-btn {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -123,6 +141,7 @@
       cursor: pointer;
       color: var(--text);
     }
+
     .tab-btn.active {
       background: var(--accent);
       border-color: var(--accent);
@@ -130,8 +149,13 @@
       font-weight: 600;
     }
 
-    .report-pane { display: none; }
-    .report-pane.active { display: block; }
+    .report-pane {
+      display: none;
+    }
+
+    .report-pane.active {
+      display: block;
+    }
 
     .pane-header {
       display: flex;
@@ -141,11 +165,13 @@
       gap: 1rem;
       margin-bottom: 1rem;
     }
+
     .pane-desc {
       margin: 0.25rem 0 0;
       color: var(--muted);
       font-size: 0.925rem;
     }
+
     .search-box {
       padding: 0.5rem 0.75rem;
       border: 1px solid var(--border);
@@ -161,11 +187,13 @@
       border: 1px solid var(--border);
       border-radius: 6px;
     }
+
     table.data-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 0.875rem;
     }
+
     table.data-table th {
       position: sticky;
       top: 0;
@@ -176,18 +204,27 @@
       font-weight: 600;
       white-space: nowrap;
     }
+
     table.data-table td {
       padding: 0.55rem 0.75rem;
       border-bottom: 1px solid #eaeef2;
       vertical-align: top;
     }
-    table.data-table tr:hover td { background: #f9fbfd; }
+
+    table.data-table tr:hover td {
+      background: #f9fbfd;
+    }
+
     table.data-table a {
       color: var(--accent);
       text-decoration: none;
       font-weight: 500;
     }
-    table.data-table a:hover { text-decoration: underline; }
+
+    table.data-table a:hover {
+      text-decoration: underline;
+    }
+
     table.data-table code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.85em;
@@ -195,6 +232,7 @@
       padding: 0.1rem 0.35rem;
       border-radius: 4px;
     }
+
     .footnote {
       margin-top: 0.65rem;
       font-size: 0.825rem;
@@ -202,12 +240,14 @@
     }
   </style>
 </head>
+
 <body>
   <header>
     <div class="container">
       <h1>Pleiades Gazetteer — Data Quality & Bibliography Dashboard</h1>
       <div class="meta">
-        Source: <a href="https://github.com/isawnyu/pleiades.datasets/tree/main/data" target="_blank" rel="noopener">isawnyu/pleiades.datasets</a>
+        Source: <a href="https://github.com/isawnyu/pleiades.datasets/tree/main/data" target="_blank"
+          rel="noopener">isawnyu/pleiades.datasets</a>
         · Built {{ generated_at }}
       </div>
     </div>
@@ -217,7 +257,7 @@
     <!-- Summary KPI Cards -->
     <section class="kpi-grid">
       <div class="kpi-card total">
-        <div class="kpi-label">Total Flagged Entries</div>
+        <div class="kpi-label">Total Issues</div>
         <div class="kpi-value">{{ "{:,}".format(total_issues) }}</div>
       </div>
       {% for r in reports %}
@@ -238,14 +278,16 @@
     <section class="panel">
       <h2>Historical Trends (Git Commit History)</h2>
       {% if history_chart_html %}
-        <p class="panel-hint">
-          Click legend items to toggle categories, double-click a legend item to isolate it, or switch between Linear and Log scales.
-        </p>
-        {{ history_chart_html | safe }}
+      <p class="panel-hint">
+        Click legend items to toggle categories, double-click a legend item to isolate it, or switch between Linear and
+        Log scales.
+      </p>
+      {{ history_chart_html | safe }}
       {% else %}
-        <p class="panel-hint">
-          Historical chart unavailable — run <code>python build.py --repo path/to/pleiades.datasets</code> to include Git history.
-        </p>
+      <p class="panel-hint">
+        Historical chart unavailable — run <code>python build.py --repo path/to/pleiades.datasets</code> to include Git
+        history.
+      </p>
       {% endif %}
     </section>
 
@@ -254,12 +296,8 @@
       <h2>Report Details</h2>
       <div class="tab-bar" role="tablist">
         {% for r in reports %}
-        <button
-          type="button"
-          class="tab-btn {% if loop.first %}active{% endif %}"
-          data-slug="{{ r.slug }}"
-          onclick="selectTab('{{ r.slug }}')"
-        >
+        <button type="button" class="tab-btn {% if loop.first %}active{% endif %}" data-slug="{{ r.slug }}"
+          onclick="selectTab('{{ r.slug }}')">
           {{ r.title }} ({{ "{:,}".format(r.count) }})
         </button>
         {% endfor %}
@@ -272,12 +310,8 @@
             <strong>{{ r.filename }}</strong>
             <p class="pane-desc">{{ r.description }}</p>
           </div>
-          <input
-            type="search"
-            class="search-box"
-            placeholder="Filter rows (PID, Zotero key, title, error)..."
-            oninput="filterTable('table-{{ r.slug }}', this.value)"
-          />
+          <input type="search" class="search-box" placeholder="Filter rows (PID, Zotero key, title, error)..."
+            oninput="filterTable('table-{{ r.slug }}', this.value)" />
         </div>
 
         <div class="table-wrap">
@@ -316,4 +350,5 @@
     }
   </script>
 </body>
+
 </html>
