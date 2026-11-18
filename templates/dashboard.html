@@ -99,6 +99,11 @@
       margin: 0 0 0.75rem;
       font-size: 1.1rem;
     }
+    .panel-hint {
+      margin: -0.4rem 0 0.75rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
 
     /* Report Tabs */
     .tab-bar {
@@ -225,8 +230,23 @@
 
     <!-- Overview Bar Chart -->
     <section class="panel">
-      <h2>Issue Counts by Category</h2>
+      <h2>Current Issue Counts by Category</h2>
       {{ overview_chart_html | safe }}
+    </section>
+
+    <!-- Historical Trends Chart -->
+    <section class="panel">
+      <h2>Historical Trends (Git Commit History)</h2>
+      {% if history_chart_html %}
+        <p class="panel-hint">
+          Click legend items to toggle categories, double-click a legend item to isolate it, or switch between Linear and Log scales.
+        </p>
+        {{ history_chart_html | safe }}
+      {% else %}
+        <p class="panel-hint">
+          Historical chart unavailable — run <code>python build.py --repo path/to/pleiades.datasets</code> to include Git history.
+        </p>
+      {% endif %}
     </section>
 
     <!-- Interactive Report Inspector -->

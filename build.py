@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import argparse
+import csv
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import html
+import io
 from pathlib import Path
 import re
+import subprocess
 from typing import Any
 import urllib.error
 import urllib.request
@@ -23,9 +27,9 @@ PLEIADES_PLACE_BASE = "https://pleiades.stoa.org/places/"
 BASE_DIR = Path(__file__).resolve().parent
 DIST_DIR = BASE_DIR / "dist"
 TEMPLATE_DIR = BASE_DIR / "templates"
+DEFAULT_LOCAL_REPO = BASE_DIR / "../pleiades.datasets"  # Adjust or pass --repo
 MAX_TABLE_ROWS = 500  # Keep static HTML fast and lightweight in the browser
 
-# Coordinate column names (lowercase) to omit from tabular views
 EXCLUDED_COLUMNS = {
     "lat",
     "lon",
@@ -43,6 +47,7 @@ class ReportSpec:
     slug: str
     title: str
     filename: str
+    repo_path: str
     raw_url: str
     description: str
     kind: str = "csv"  # "csv" or "zotero_txt"
@@ -53,6 +58,7 @@ REPORTS: list[ReportSpec] = [
         slug="bad-osm-way",
         title="Bad OSM Way",
         filename="bad_osm_way.csv",
+        repo_path="data/data_quality/bad_osm_way.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/bad_osm_way.csv",
         description="Places referencing OSM Way objects with coordinates drawn only from the first node.",
     ),
@@ -60,6 +66,7 @@ REPORTS: list[ReportSpec] = [
         slug="bad-place-type",
         title="Bad Place Type",
         filename="bad_place_type.csv",
+        repo_path="data/data_quality/bad_place_type.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/bad_place_type.csv",
         description="Places using deprecated place/feature-type vocabulary terms.",
     ),
@@ -67,6 +74,7 @@ REPORTS: list[ReportSpec] = [
         slug="empty-description",
         title="Empty Description",
         filename="empty_description.csv",
+        repo_path="data/data_quality/empty_description.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/empty_description.csv",
         description="Places with completely blank summary description fields.",
     ),
@@ -74,6 +82,7 @@ REPORTS: list[ReportSpec] = [
         slug="inadequate-description",
         title="Inadequate Description",
         filename="inadequate_description.csv",
+        repo_path="data/data_quality/inadequate_description.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/inadequate_description.csv",
         description="Places with minimal or stub descriptions needing editorial expansion.",
     ),
@@ -81,6 +90,7 @@ REPORTS: list[ReportSpec] = [
         slug="missing-accuracy",
         title="Missing Accuracy",
         filename="missing_accuracy.csv",
+        repo_path="data/data_quality/missing_accuracy.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/missing_accuracy.csv",
         description="Places with location resources missing positional accuracy metadata.",
     ),
@@ -88,6 +98,7 @@ REPORTS: list[ReportSpec] = [
         slug="missing-modern-name",
         title="Missing Modern Name",
         filename="missing_modern_name.csv",
+        repo_path="data/data_quality/missing_modern_name.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/missing_modern_name.csv",
         description="Places with no associated modern name resource (not always an error).",
     ),
@@ -95,6 +106,7 @@ REPORTS: list[ReportSpec] = [
         slug="names-romanized-only",
         title="Names Romanized Only",
         filename="names_romanized_only.csv",
+        repo_path="data/data_quality/names_romanized_only.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/names_romanized_only.csv",
         description="Places whose associated names lack attested original-script orthography.",
     ),
@@ -102,6 +114,7 @@ REPORTS: list[ReportSpec] = [
         slug="poor-accuracy",
         title="Poor Accuracy (>2km)",
         filename="poor_accuracy.csv",
+        repo_path="data/data_quality/poor_accuracy.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/poor_accuracy.csv",
         description="Places where no associated location has horizontal accuracy better than 2 km.",
     ),
@@ -109,6 +122,7 @@ REPORTS: list[ReportSpec] = [
         slug="question-mark-titles",
         title="Question Mark Titles",
         filename="question_mark_titles.csv",
+        repo_path="data/data_quality/question_mark_titles.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/question_mark_titles.csv",
         description="Legacy BAtlas entries with '?' in titles indicating uncertain identifications.",
     ),
@@ -116,6 +130,7 @@ REPORTS: list[ReportSpec] = [
         slug="references-invalid-zotero",
         title="References w/ Invalid Zotero",
         filename="references_with_invalid_zotero.csv",
+        repo_path="data/data_quality/references_with_invalid_zotero.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/references_with_invalid_zotero.csv",
         description="Place bibliographic references pointing to malformed or unresolvable Zotero links.",
     ),
@@ -123,6 +138,7 @@ REPORTS: list[ReportSpec] = [
         slug="references-without-zotero",
         title="References w/o Zotero",
         filename="references_without_zotero.csv",
+        repo_path="data/data_quality/references_without_zotero.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/references_without_zotero.csv",
         description="Place bibliographic citations lacking an associated Zotero library URI.",
     ),
@@ -130,6 +146,7 @@ REPORTS: list[ReportSpec] = [
         slug="rough-not-unlocated",
         title="Rough Not Unlocated",
         filename="rough_not_unlocated.csv",
+        repo_path="data/data_quality/rough_not_unlocated.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/rough_not_unlocated.csv",
         description="Places not typed as 'unlocated' that report only rough positions.",
     ),
@@ -137,6 +154,7 @@ REPORTS: list[ReportSpec] = [
         slug="unelaborated-places",
         title="Unelaborated Places",
         filename="unelaborated_places.csv",
+        repo_path="data/data_quality/unelaborated_places.csv",
         raw_url=f"{DATA_QUALITY_BASE_URL}/unelaborated_places.csv",
         description="Stub place records lacking detailed names, locations, or historical context.",
     ),
@@ -144,6 +162,7 @@ REPORTS: list[ReportSpec] = [
         slug="zotero-errors",
         title="Bad Zotero References",
         filename="pleiades_zotero_errors.txt",
+        repo_path="data/bibliography/pleiades_zotero_errors.txt",
         raw_url=ZOTERO_ERRORS_URL,
         description="Broken Zotero library item keys referenced by Pleiades place entries.",
         kind="zotero_txt",
@@ -175,9 +194,7 @@ def load_zotero_errors(url: str) -> pd.DataFrame:
         print(f"[WARN] Could not load {url}: {exc}")
         return pd.DataFrame()
 
-    # Zotero item keys are 8-character uppercase alphanumeric strings (e.g., KQ7A48AA)
     zotkey_pattern = re.compile(r"\b([A-Z0-9]{8})\b")
-    # Locate the 'pids' label so we ignore the count integer between colons before it
     pids_section_pattern = re.compile(r"\bpids\b\s*[:=]?\s*(.*)$", re.IGNORECASE)
     records: list[dict[str, Any]] = []
 
@@ -206,7 +223,6 @@ def load_zotero_errors(url: str) -> pd.DataFrame:
         if pids_match:
             pids_text = pids_match.group(1)
         else:
-            # Fallback: strip a leading ": <count> :" segment if 'pids' label is absent
             pids_text = re.sub(r"^\s*:\s*\d+\s*:", "", remainder)
 
         pids = re.findall(r"\b\d+\b", pids_text)
@@ -222,11 +238,133 @@ def load_zotero_errors(url: str) -> pd.DataFrame:
 
     df = pd.DataFrame(records)
     if not df.empty:
-        # Sort by most affected places first so high-impact fixes appear at the top
         df = df.sort_values(by=["pid_count", "zotkey"], ascending=[False, True]).reset_index(
             drop=True
         )
     return df
+
+
+def count_snapshot_records(content: str, kind: str) -> int:
+    """Count flagged entries in a historical file snapshot."""
+    if not content.strip():
+        return 0
+    if kind == "zotero_txt":
+        return sum(
+            1
+            for line in content.splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        )
+    reader = csv.reader(io.StringIO(content))
+    rows = list(reader)
+    return max(0, len(rows) - 1)  # Exclude CSV header
+
+
+def collect_git_history(repo_dir: Path, specs: list[ReportSpec]) -> pd.DataFrame:
+    """Walk git log in a local clone to count records per report over time."""
+    if not (repo_dir / ".git").exists():
+        print(f"[INFO] Local git repo not found at {repo_dir}; skipping history chart.")
+        return pd.DataFrame()
+
+    history_rows: list[dict[str, Any]] = []
+
+    for spec in specs:
+        log_proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "log", "--reverse", "--format=%H|%cs", "--", spec.repo_path],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if log_proc.returncode != 0:
+            print(f"[WARN] git log failed for {spec.repo_path}: {log_proc.stderr.strip()}")
+            continue
+
+        # Deduplicate by date (keeping the latest commit on any single day)
+        commits_by_date: dict[str, str] = {}
+        for line in log_proc.stdout.splitlines():
+            if "|" not in line:
+                continue
+            commit_hash, commit_date = line.strip().split("|", 1)
+            commits_by_date[commit_date] = commit_hash
+
+        for commit_date, commit_hash in commits_by_date.items():
+            show_proc = subprocess.run(
+                ["git", "-C", str(repo_dir), "show", f"{commit_hash}:{spec.repo_path}"],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                check=False,
+            )
+            if show_proc.returncode != 0:
+                continue
+
+            count = count_snapshot_records(show_proc.stdout, spec.kind)
+            history_rows.append(
+                {
+                    "date": commit_date,
+                    "title": spec.title,
+                    "count": count,
+                    "commit": commit_hash[:7],
+                }
+            )
+
+    if not history_rows:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(history_rows)
+    df["date"] = pd.to_datetime(df["date"])
+    return df.sort_values(["title", "date"]).reset_index(drop=True)
+
+
+def build_history_chart(history_df: pd.DataFrame) -> str:
+    """Build a multi-series Plotly line chart with a Linear/Log y-axis toggle."""
+    if history_df.empty:
+        return ""
+
+    fig = px.line(
+        history_df,
+        x="date",
+        y="count",
+        color="title",
+        markers=True,
+        labels={"date": "Commit Date", "count": "Flagged Records", "title": "Category"},
+        hover_data={"commit": True, "date": "|%Y-%m-%d", "count": ":,"},
+    )
+    fig.update_traces(line=dict(width=2), marker=dict(size=5))
+    fig.update_layout(
+        margin=dict(l=10, r=20, t=45, b=30),
+        height=460,
+        plot_bgcolor="#ffffff",
+        paper_bgcolor="#ffffff",
+        hovermode="x unified",
+        font=dict(family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"),
+        xaxis=dict(showgrid=True, gridcolor="#e5e7eb", zeroline=False),
+        yaxis=dict(showgrid=True, gridcolor="#e5e7eb", zeroline=False, type="linear"),
+        legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="left", x=0),
+        updatemenus=[
+            dict(
+                type="buttons",
+                direction="right",
+                x=1.0,
+                y=1.12,
+                xanchor="right",
+                yanchor="top",
+                showactive=True,
+                buttons=[
+                    dict(
+                        label="Linear Scale",
+                        method="relayout",
+                        args=[{"yaxis.type": "linear"}],
+                    ),
+                    dict(
+                        label="Log Scale",
+                        method="relayout",
+                        args=[{"yaxis.type": "log"}],
+                    ),
+                ],
+            )
+        ],
+    )
+    return fig.to_html(full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False})
 
 
 def format_cell(col_name: str, value: Any) -> str:
@@ -314,7 +452,20 @@ def build_overview_chart(summary_rows: list[dict[str, Any]]) -> str:
     return fig.to_html(full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False})
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Build static Pleiades Data Quality dashboard.")
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=DEFAULT_LOCAL_REPO,
+        help="Path to local git clone of isawnyu/pleiades.datasets (default: ../pleiades.datasets)",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
+    repo_dir = args.repo.resolve()
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
     report_sections: list[dict[str, Any]] = []
@@ -352,6 +503,11 @@ def main() -> None:
         )
 
     overview_chart_html = build_overview_chart(report_sections)
+
+    print(f"Inspecting git history in {repo_dir}...", flush=True)
+    history_df = collect_git_history(repo_dir, REPORTS)
+    history_chart_html = build_history_chart(history_df)
+
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     env = jinja2.Environment(
@@ -365,6 +521,7 @@ def main() -> None:
         total_issues=total_issues,
         report_count=len(report_sections),
         overview_chart_html=overview_chart_html,
+        history_chart_html=history_chart_html,
         reports=report_sections,
         max_table_rows=MAX_TABLE_ROWS,
     )
