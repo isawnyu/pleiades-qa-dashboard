@@ -9,6 +9,7 @@ import io
 from pathlib import Path
 import re
 import subprocess
+import sys
 from typing import Any
 import urllib.error
 import urllib.request
@@ -170,29 +171,40 @@ REPORTS: list[ReportSpec] = [
 ]
 
 
-def load_csv(spec: ReportSpec) -> pd.DataFrame:
-    """Fetch a CSV directly from GitHub and drop latitude/longitude columns."""
+def load_csv(spec: ReportSpec, repo_dir: Path, use_remote: bool = False) -> pd.DataFrame:
+    """Load a CSV from the local repository (or GitHub if use_remote=True) and drop coordinates."""
+    source: str | Path = spec.raw_url if use_remote else (repo_dir / spec.repo_path)
     try:
-        df = pd.read_csv(spec.raw_url, dtype=str).fillna("")
+        df = pd.read_csv(source, dtype=str).fillna("")
         cols_to_drop = [
             col for col in df.columns if str(col).strip().lower() in EXCLUDED_COLUMNS
         ]
         if cols_to_drop:
             df = df.drop(columns=cols_to_drop)
         return df
-    except (urllib.error.URLError, pd.errors.EmptyDataError) as exc:
-        print(f"[WARN] Could not load {spec.filename}: {exc}")
+    except (FileNotFoundError, OSError, urllib.error.URLError, pd.errors.EmptyDataError) as exc:
+        print(f"[WARN] Could not load {spec.filename} from {source}: {exc}")
         return pd.DataFrame()
 
 
-def load_zotero_errors(url: str) -> pd.DataFrame:
+def load_zotero_errors(
+    spec: ReportSpec, repo_dir: Path, use_remote: bool = False
+) -> pd.DataFrame:
     """Parse pleiades_zotero_errors.txt into structured rows (error, zotkey, pid_count, pids)."""
-    try:
-        with urllib.request.urlopen(url) as resp:
-            text = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.URLError as exc:
-        print(f"[WARN] Could not load {url}: {exc}")
-        return pd.DataFrame()
+    if use_remote:
+        try:
+            with urllib.request.urlopen(spec.raw_url) as resp:
+                text = resp.read().decode("utf-8", errors="replace")
+        except urllib.error.URLError as exc:
+            print(f"[WARN] Could not load {spec.raw_url}: {exc}")
+            return pd.DataFrame()
+    else:
+        local_path = repo_dir / spec.repo_path
+        try:
+            text = local_path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            print(f"[WARN] Could not load {local_path}: {exc}")
+            return pd.DataFrame()
 
     zotkey_pattern = re.compile(r"\b([A-Z0-9]{8})\b")
     pids_section_pattern = re.compile(r"\bpids\b\s*[:=]?\s*(.*)$", re.IGNORECASE)
@@ -278,7 +290,6 @@ def collect_git_history(repo_dir: Path, specs: list[ReportSpec]) -> pd.DataFrame
             print(f"[WARN] git log failed for {spec.repo_path}: {log_proc.stderr.strip()}")
             continue
 
-        # Deduplicate by date (keeping the latest commit on any single day)
         commits_by_date: dict[str, str] = {}
         for line in log_proc.stdout.splitlines():
             if "|" not in line:
@@ -460,21 +471,36 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_LOCAL_REPO,
         help="Path to local git clone of isawnyu/pleiades.datasets (default: ../pleiades.datasets)",
     )
+    parser.add_argument(
+        "--fetch-remote",
+        action="store_true",
+        help="Fetch current report files from GitHub instead of reading from --repo",
+    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
     repo_dir = args.repo.resolve()
+
+    if not args.fetch_remote and not repo_dir.exists():
+        print(
+            f"[ERROR] Local repository not found at {repo_dir}.\n"
+            "Pass --repo path/to/pleiades.datasets or use --fetch-remote.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
     report_sections: list[dict[str, Any]] = []
     total_issues = 0
+    source_label = "GitHub (remote)" if args.fetch_remote else f"local repo ({repo_dir})"
 
     for spec in REPORTS:
-        print(f"Fetching {spec.filename}...", flush=True)
+        print(f"Loading {spec.filename} from {source_label}...", flush=True)
         if spec.kind == "zotero_txt":
-            df = load_zotero_errors(spec.raw_url)
+            df = load_zotero_errors(spec, repo_dir, use_remote=args.fetch_remote)
             total_affected_pids = int(df["pid_count"].sum()) if "pid_count" in df else 0
             extra_note = (
                 f" ({len(df):,} broken Zotero keys across {total_affected_pids:,} place citations)"
@@ -482,7 +508,7 @@ def main() -> None:
                 else ""
             )
         else:
-            df = load_csv(spec)
+            df = load_csv(spec, repo_dir, use_remote=args.fetch_remote)
             extra_note = ""
 
         row_count = len(df)
