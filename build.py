@@ -1099,7 +1099,6 @@ def build_references_missing_zotero_page(
 
     work_tabs: list[dict[str, Any]] = []
     total_extracted_citations = 0
-    total_with_uri = 0
 
     for fname in detail_filenames:
         rel_path = f"data/references_missing_zotero/{fname}"
@@ -1113,7 +1112,6 @@ def build_references_missing_zotero_page(
         with_uri = int((df["bibliographic_uri"] != "").sum())
         missing_uri = row_count - with_uri
         total_extracted_citations += row_count
-        total_with_uri += with_uri
 
         stem = Path(fname).stem
         first_cit = str(df.iloc[0]["formatted_citation"])
@@ -1151,15 +1149,6 @@ def build_references_missing_zotero_page(
     work_tabs.sort(key=lambda w: (-w["count"], w["filename"]))
 
     unique_short_titles = len(short_titles_df)
-    top_short_title = (
-        str(short_titles_df.iloc[0]["short_title"])
-        if not short_titles_df.empty
-        else "N/A"
-    )
-    top_short_count = (
-        int(short_titles_df.iloc[0]["count"]) if not short_titles_df.empty else 0
-    )
-
     uri_coverage_chart_html = build_uri_coverage_chart(work_tabs)
 
     report_tabs: list[dict[str, Any]] = [
@@ -1188,12 +1177,8 @@ def build_references_missing_zotero_page(
         active_nav="refs-missing-zotero",
         nav_pages=NAV_PAGES,
         generated_at=generated_at,
-        top_short_title=top_short_title,
-        top_short_count=top_short_count,
         extracted_works_count=len(work_tabs),
-        total_extracted_citations=total_extracted_citations,
-        total_with_uri=total_with_uri,
-        total_missing_uri=total_extracted_citations - total_with_uri,
+        work_tabs=work_tabs,
         uri_coverage_chart_html=uri_coverage_chart_html,
         reports=report_tabs,
         max_table_rows=MAX_TABLE_ROWS,

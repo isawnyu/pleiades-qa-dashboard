@@ -1,40 +1,20 @@
 {% extends "base.html" %}
 
 {% block content %}
-<!-- Summary KPI Cards -->
-<section class="kpi-grid" aria-label="References missing Zotero summary metrics">
-  <button type="button" class="kpi-card" aria-controls="pane-short-titles"
-    onclick="selectTab('short-titles', true)">
+<!-- Summary KPI Cards (One per extracted work dataset) -->
+<section class="kpi-grid" aria-label="Extracted reference datasets summary metrics">
+  {% for w in work_tabs %}
+  <button type="button" class="kpi-card" aria-controls="pane-{{ w.slug }}"
+    onclick="selectTab('{{ w.slug }}', true)">
     <div>
-      <div class="kpi-label">Most Frequent Title</div>
-      <div class="kpi-value text-value">{{ top_short_title }}</div>
+      <div class="kpi-label">{{ w.tab_label }}</div>
+      <div class="kpi-value">{{ "{:,}".format(w.count) }}</div>
     </div>
     <div class="kpi-trend">
-      <span class="delta-context">{{ "{:,}".format(top_short_count) }} occurrences</span>
+      <span class="delta-context">{{ "{:,}".format(w.with_uri_count) }} with URI · {{ "{:,}".format(w.missing_uri_count) }} without</span>
     </div>
   </button>
-
-  <button type="button" class="kpi-card" aria-controls="pane-work-re"
-    onclick="selectTab('work-re', true)">
-    <div>
-      <div class="kpi-label">Extracted Work Files</div>
-      <div class="kpi-value">{{ "{:,}".format(extracted_works_count) }}</div>
-    </div>
-    <div class="kpi-trend">
-      <span class="delta-context">{{ "{:,}".format(total_extracted_citations) }} itemized citations</span>
-    </div>
-  </button>
-
-  <button type="button" class="kpi-card" aria-controls="pane-work-re"
-    onclick="selectTab('work-re', true)">
-    <div>
-      <div class="kpi-label">External URI Coverage</div>
-      <div class="kpi-value text-value">{{ "{:,}".format(total_with_uri) }} / {{ "{:,}".format(total_extracted_citations) }}</div>
-    </div>
-    <div class="kpi-trend">
-      <span class="delta-context">{{ "{:,}".format(total_missing_uri) }} without bibliographic_uri</span>
-    </div>
-  </button>
+  {% endfor %}
 </section>
 
 <!-- External URI Coverage Across Extracted Works -->
