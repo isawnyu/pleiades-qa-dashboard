@@ -506,6 +506,37 @@ def format_delta(delta: int | None) -> str:
     return f"{delta:+d}"
 
 
+def delta_direction(delta: int | None) -> str:
+    """Return semantic trend direction key for CSS styling."""
+    if delta is None:
+        return "none"
+    if delta < 0:
+        return "down"  # Improvement: fewer QA issues
+    if delta > 0:
+        return "up"    # Regression: more QA issues
+    return "flat"
+
+
+def describe_delta_aria(
+    delta: int | None, prev_date: str | None = None, gap_days: int | None = None
+) -> str:
+    """Build a plain-English screen-reader description of a KPI delta."""
+    if delta is None:
+        return "No prior commit data available for comparison"
+    if delta < 0:
+        change = f"Decreased by {abs(delta):,} issue{'s' if abs(delta) != 1 else ''}"
+    elif delta > 0:
+        change = f"Increased by {delta:,} issue{'s' if delta != 1 else ''}"
+    else:
+        change = "No change in issue count"
+
+    if prev_date:
+        if gap_days and gap_days > 1:
+            return f"{change} compared to {prev_date} ({gap_days}-day gap)"
+        return f"{change} compared to {prev_date}"
+    return change
+
+
 def build_history_chart(history_df: pd.DataFrame) -> str:
     """Build a multi-series Plotly line chart with a Linear/Log y-axis toggle."""
     if history_df.empty:
@@ -730,6 +761,10 @@ def main() -> None:
         delta = info["delta"]
         section["delta"] = delta
         section["delta_display"] = format_delta(delta)
+        section["delta_direction"] = delta_direction(delta)
+        section["delta_aria"] = describe_delta_aria(
+            delta, info["prev_date"], info["gap_days"]
+        )
         section["latest_date"] = info["latest_date"]
         section["prev_date"] = info["prev_date"]
         section["gap_days"] = info["gap_days"]
@@ -764,6 +799,8 @@ def main() -> None:
         total_issues=total_issues,
         total_delta=total_delta,
         total_delta_display=format_delta(total_delta),
+        total_delta_direction=delta_direction(total_delta),
+        total_delta_aria=describe_delta_aria(total_delta),
         report_count=len(report_sections),
         overview_chart_html=overview_chart_html,
         history_chart_html=history_chart_html,
