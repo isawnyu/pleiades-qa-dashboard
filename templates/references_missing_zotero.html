@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Summary KPI Cards -->
+<section class="kpi-grid" aria-label="References missing Zotero summary metrics">
+  <button type="button" class="kpi-card total" aria-controls="pane-short-titles"
+    onclick="selectTab('short-titles', true)">
+    <div>
+      <div class="kpi-label">Unique Short Titles</div>
+      <div class="kpi-value">{{ "{:,}".format(unique_short_titles) }}</div>
+    </div>
+    <div class="kpi-trend">
+      <span class="delta-context">{{ "{:,}".format(total_short_refs) }} total unlinked citations</span>
+    </div>
+  </button>
+
+  <button type="button" class="kpi-card" aria-controls="pane-short-titles"
+    onclick="selectTab('short-titles', true)">
+    <div>
+      <div class="kpi-label">Most Frequent Title</div>
+      <div class="kpi-value text-value">{{ top_short_title }}</div>
+    </div>
+    <div class="kpi-trend">
+      <span class="delta-context">{{ "{:,}".format(top_short_count) }} occurrences</span>
+    </div>
+  </button>
+
+  <button type="button" class="kpi-card" aria-controls="pane-work-re"
+    onclick="selectTab('work-re', true)">
+    <div>
+      <div class="kpi-label">Extracted Work Files</div>
+      <div class="kpi-value">{{ "{:,}".format(extracted_works_count) }}</div>
+    </div>
+    <div class="kpi-trend">
+      <span class="delta-context">{{ "{:,}".format(total_extracted_citations) }} itemized citations</span>
+    </div>
+  </button>
+
+  <button type="button" class="kpi-card" aria-controls="pane-work-re"
+    onclick="selectTab('work-re', true)">
+    <div>
+      <div class="kpi-label">External URI Coverage</div>
+      <div class="kpi-value text-value">{{ "{:,}".format(total_with_uri) }} / {{ "{:,}".format(total_extracted_citations) }}</div>
+    </div>
+    <div class="kpi-trend">
+      <span class="delta-context">{{ "{:,}".format(total_missing_uri) }} without bibliographic_uri</span>
+    </div>
+  </button>
+</section>
+
+<!-- Top 25 Short Titles Chart -->
+<section class="panel" aria-labelledby="short-titles-chart-heading">
+  <h2 id="short-titles-chart-heading">Top 25 Unlinked Short Titles</h2>
+  <p class="panel-hint">
+    Most frequent short titles lacking a Zotero item URI across Pleiades place bibliographies.
+  </p>
+  {% if short_titles_chart_html %}
+  <div role="region" aria-label="Horizontal bar chart of top 25 unlinked short titles">
+    {{ short_titles_chart_html | safe }}
+  </div>
+  {% else %}
+  <p class="panel-hint">No short title frequency data available.</p>
+  {% endif %}
+</section>
+
+<!-- External URI Coverage Across Extracted Works -->
+<section class="panel" aria-labelledby="uri-chart-heading">
+  <h2 id="uri-chart-heading">Extracted Work Datasets & External URI Coverage</h2>
+  <p class="panel-hint">
+    Itemized citation counts across all {{ extracted_works_count }} extracted JSON files in <code>data/references_missing_zotero/</code>, showing how many already carry a non-Zotero <code>bibliographic_uri</code>.
+  </p>
+  {% if uri_coverage_chart_html %}
+  <div role="region" aria-label="Stacked horizontal bar chart of extracted work datasets by bibliographic URI presence">
+    {{ uri_coverage_chart_html | safe }}
+  </div>
+  {% else %}
+  <p class="panel-hint">No itemized reference datasets available.</p>
+  {% endif %}
+</section>
+
+<!-- Interactive Data Inspector -->
+<section class="panel" id="inspector" aria-labelledby="inspector-heading">
+  <h2 id="inspector-heading">Dataset Details</h2>
+  <div class="tab-bar" role="tablist" aria-label="References missing Zotero datasets"
+    onkeydown="handleTablistKeydown(event)">
+    {% for r in reports %}
+    <button type="button" role="tab" class="tab-btn {% if loop.first %}active{% endif %}"
+      id="tab-{{ r.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}"
+      tabindex="{{ '0' if loop.first else '-1' }}"
+      aria-controls="pane-{{ r.slug }}" data-slug="{{ r.slug }}"
+      onclick="selectTab('{{ r.slug }}', false)">
+      {{ r.tab_label }} ({{ "{:,}".format(r.count) }})
+    </button>
+    {% endfor %}
+  </div>
+
+  {% for r in reports %}
+  <div role="tabpanel" class="report-pane {% if loop.first %}active{% endif %}"
+    id="pane-{{ r.slug }}" aria-labelledby="tab-{{ r.slug }}">
+    <div class="pane-header">
+      <div>
+        <h3 class="pane-title">{{ r.filename }}</h3>
+        <p class="pane-desc">{{ r.description }}</p>
+      </div>
+      <label class="search-label">
+        <span class="sr-only">Filter {{ r.tab_label }} rows</span>
+        <input type="search" class="search-box" placeholder="Filter rows (place URI, citation, bibliographic URI)..."
+          oninput="filterTable('{{ r.slug }}', this.value)" />
+      </label>
+    </div>
+
+    <div class="table-wrap" tabindex="0" role="region" aria-label="{{ r.tab_label }} data table">
+      {{ r.table_html | safe }}
+    </div>
+
+    <div class="footnote">
+      <span id="status-{{ r.slug }}" role="status" aria-live="polite"
+        data-shown="{{ r.shown_count }}" data-total="{{ r.count }}">
+        Showing {{ "{:,}".format(r.shown_count) }} of {{ "{:,}".format(r.count) }} rows.
+      </span>
+      <a href="{{ r.raw_url }}" target="_blank" rel="noopener">Download raw file ({{ r.filename }})</a>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}
