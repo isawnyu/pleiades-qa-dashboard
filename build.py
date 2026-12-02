@@ -1127,6 +1127,25 @@ def build_quality_page(
     )
 
 
+def slugify_short_title(title: str) -> str:
+    """Normalize a canonical short title into the filename-stem convention used in references_missing_zotero."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    return slug
+
+
+def build_short_title_lookup(short_titles_df: pd.DataFrame) -> dict[str, str]:
+    """Map normalized filename stems (e.g. 'aat-i', 'ptol') to exact strings from most_common_short_titles.json."""
+    if short_titles_df.empty or "short_title" not in short_titles_df.columns:
+        return {}
+    lookup: dict[str, str] = {}
+    for title in short_titles_df["short_title"]:
+        canonical = str(title).strip()
+        slug = slugify_short_title(canonical)
+        if slug and slug not in lookup:
+            lookup[slug] = canonical
+    return lookup
+
+
 def build_references_missing_zotero_page(
     env: jinja2.Environment,
     repo_dir: Path,
@@ -1144,7 +1163,7 @@ def build_references_missing_zotero_page(
         short_titles_path, short_titles_url, repo_dir, use_remote
     )
     short_titles_df = parse_short_titles_json(raw_short_titles)
-
+    short_title_lookup = build_short_title_lookup(short_titles_df)
     detail_filenames = list_missing_zotero_detail_files(repo_dir, use_remote)
     print(
         f"Loading {len(detail_filenames)} short-title detail JSON file(s) from {source_label}...",
@@ -1169,12 +1188,16 @@ def build_references_missing_zotero_page(
         total_extracted_citations += row_count
 
         stem = Path(fname).stem
-        first_cit = str(df.iloc[0]["formatted_citation"])
-        label = stem.upper() if len(stem) <= 4 else stem.replace("-", " ").title()
-        if first_cit:
-            prefix = first_cit.split()[0].rstrip(",")
-            if prefix.lower().startswith(stem.split("-")[0].lower()):
-                label = stem.replace("-", " ") if "-" in stem else prefix
+        canonical_label = short_title_lookup.get(slugify_short_title(stem))
+        if canonical_label:
+            label = canonical_label
+        else:
+            first_cit = str(df.iloc[0]["formatted_citation"])
+            label = stem.upper() if len(stem) <= 4 else stem.replace("-", " ").title()
+            if first_cit:
+                prefix = first_cit.split()[0].rstrip(",")
+                if prefix.lower().startswith(stem.split("-")[0].lower()):
+                    label = stem.replace("-", " ") if "-" in stem else prefix
 
         table_df = df[["puri", "ref_num", "formatted_citation", "bibliographic_uri"]]
         slug = f"work-{stem}"

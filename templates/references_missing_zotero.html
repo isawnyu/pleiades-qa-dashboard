@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 
 {% block content %}
+<!-- Introductory Explanation -->
+<section class="panel" aria-label="About this report">
+  <p style="margin: 0; font-size: 0.95rem; color: var(--text);">
+    This page reports on bibliographic references in the Pleiades gazetteer that are not connected to Zotero records with bibliographic URIs. All such incomplete references employing the {{ extracted_works_count }} most commonly cited short titles are shown, with links to each affected object.
+  </p>
+</section>
+
 <!-- Summary KPI Cards (One per extracted work dataset with git commit delta) -->
 <section class="kpi-grid" aria-label="Extracted reference datasets summary metrics">
   {% for w in work_tabs %}
