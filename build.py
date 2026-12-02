@@ -4,8 +4,10 @@ import argparse
 import csv
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import hashlib
 import html
 import io
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -16,7 +18,11 @@ import urllib.request
 
 import jinja2
 import pandas as pd
+from platformdirs import user_cache_dir
 import plotly.express as px
+
+APP_NAME = "pleiades-qa-dashboard"
+CACHE_SCHEMA_VERSION = 1
 
 REPO_RAW_ROOT = "https://raw.githubusercontent.com/isawnyu/pleiades.datasets/main/data"
 DATA_QUALITY_BASE_URL = f"{REPO_RAW_ROOT}/data_quality"
@@ -271,50 +277,172 @@ def count_snapshot_records(content: str, kind: str) -> int:
     return max(0, len(rows) - 1)  # Exclude CSV header
 
 
-def collect_git_history(repo_dir: Path, specs: list[ReportSpec]) -> pd.DataFrame:
-    """Walk git log in a local clone to count records per report over time."""
+def get_history_cache_path(repo_dir: Path) -> Path:
+    """Return the platform-appropriate cache file path for a given local repository."""
+    cache_root = Path(user_cache_dir(APP_NAME))
+    repo_hash = hashlib.sha256(str(repo_dir.resolve()).encode("utf-8")).hexdigest()[:16]
+    return cache_root / f"git_history_{repo_hash}.json"
+
+
+def load_history_cache(cache_path: Path, repo_dir: Path) -> dict[str, Any]:
+    """Load cached git commit snapshots if valid for this repository."""
+    if not cache_path.exists():
+        return {}
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"[WARN] Ignoring unreadable cache file {cache_path}: {exc}")
+        return {}
+
+    if (
+        data.get("schema_version") != CACHE_SCHEMA_VERSION
+        or data.get("repo_dir") != str(repo_dir.resolve())
+        or not isinstance(data.get("reports"), dict)
+    ):
+        return {}
+    return data
+
+
+def save_history_cache(
+    cache_path: Path,
+    repo_dir: Path,
+    head_commit: str,
+    reports_cache: dict[str, dict[str, dict[str, Any]]],
+) -> None:
+    """Atomically write updated git history cache to the user cache directory."""
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema_version": CACHE_SCHEMA_VERSION,
+        "repo_dir": str(repo_dir.resolve()),
+        "last_head": head_commit,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "reports": reports_cache,
+    }
+    tmp_path = cache_path.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    tmp_path.replace(cache_path)
+
+
+def is_valid_ancestor(repo_dir: Path, old_commit: str, new_commit: str) -> bool:
+    """Return True if old_commit exists and is an ancestor of new_commit."""
+    if not old_commit:
+        return False
+    proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "merge-base", "--is-ancestor", old_commit, new_commit],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
+def collect_git_history(
+    repo_dir: Path, specs: list[ReportSpec], use_cache: bool = True
+) -> pd.DataFrame:
+    """Walk git log in a local clone to count records per report over time, using an incremental cache."""
     if not (repo_dir / ".git").exists():
         print(f"[INFO] Local git repo not found at {repo_dir}; skipping history chart.")
         return pd.DataFrame()
 
-    history_rows: list[dict[str, Any]] = []
+    head_proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if head_proc.returncode != 0:
+        print(f"[WARN] Could not resolve HEAD in {repo_dir}; skipping history chart.")
+        return pd.DataFrame()
+    current_head = head_proc.stdout.strip()
 
-    for spec in specs:
-        log_proc = subprocess.run(
-            ["git", "-C", str(repo_dir), "log", "--reverse", "--format=%H|%cs", "--", spec.repo_path],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if log_proc.returncode != 0:
-            print(f"[WARN] git log failed for {spec.repo_path}: {log_proc.stderr.strip()}")
-            continue
+    cache_path = get_history_cache_path(repo_dir)
+    cached_data = load_history_cache(cache_path, repo_dir) if use_cache else {}
+    last_head = cached_data.get("last_head", "")
+    reports_cache: dict[str, dict[str, dict[str, Any]]] = cached_data.get("reports", {})
 
-        commits_by_date: dict[str, str] = {}
-        for line in log_proc.stdout.splitlines():
-            if "|" not in line:
-                continue
-            commit_hash, commit_date = line.strip().split("|", 1)
-            commits_by_date[commit_date] = commit_hash
+    # Verify cached commit history hasn't been rewritten (e.g., via rebase/force-pull)
+    can_incremental = bool(last_head) and (
+        last_head == current_head or is_valid_ancestor(repo_dir, last_head, current_head)
+    )
+    if not can_incremental:
+        if last_head:
+            print("[INFO] Cached commit is not an ancestor of HEAD; rebuilding history cache.")
+        reports_cache = {}
+        last_head = ""
 
-        for commit_date, commit_hash in commits_by_date.items():
-            show_proc = subprocess.run(
-                ["git", "-C", str(repo_dir), "show", f"{commit_hash}:{spec.repo_path}"],
+    new_snapshots_parsed = 0
+
+    if last_head == current_head:
+        print(f"Git history cache is up to date at {current_head[:7]} ({cache_path}).", flush=True)
+    else:
+        rev_range = f"{last_head}..{current_head}" if last_head else current_head
+        mode_desc = f"incremental ({last_head[:7]}..{current_head[:7]})" if last_head else "full scan"
+        print(f"Scanning git history [{mode_desc}]...", flush=True)
+
+        for spec in specs:
+            spec_cache = reports_cache.setdefault(spec.repo_path, {})
+            log_proc = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(repo_dir),
+                    "log",
+                    "--reverse",
+                    "--format=%H|%cs",
+                    rev_range,
+                    "--",
+                    spec.repo_path,
+                ],
                 capture_output=True,
                 text=True,
-                errors="replace",
                 check=False,
             )
-            if show_proc.returncode != 0:
+            if log_proc.returncode != 0:
+                print(f"[WARN] git log failed for {spec.repo_path}: {log_proc.stderr.strip()}")
                 continue
 
-            count = count_snapshot_records(show_proc.stdout, spec.kind)
+            commits_by_date: dict[str, str] = {}
+            for line in log_proc.stdout.splitlines():
+                if "|" not in line:
+                    continue
+                commit_hash, commit_date = line.strip().split("|", 1)
+                commits_by_date[commit_date] = commit_hash
+
+            for commit_date, commit_hash in commits_by_date.items():
+                show_proc = subprocess.run(
+                    ["git", "-C", str(repo_dir), "show", f"{commit_hash}:{spec.repo_path}"],
+                    capture_output=True,
+                    text=True,
+                    errors="replace",
+                    check=False,
+                )
+                if show_proc.returncode != 0:
+                    continue
+
+                count = count_snapshot_records(show_proc.stdout, spec.kind)
+                spec_cache[commit_date] = {
+                    "count": count,
+                    "commit": commit_hash[:7],
+                }
+                new_snapshots_parsed += 1
+
+        if use_cache:
+            save_history_cache(cache_path, repo_dir, current_head, reports_cache)
+            print(
+                f"Cached {new_snapshots_parsed} new snapshot(s) to {cache_path}.",
+                flush=True,
+            )
+
+    history_rows: list[dict[str, Any]] = []
+    for spec in specs:
+        spec_cache = reports_cache.get(spec.repo_path, {})
+        for commit_date, entry in spec_cache.items():
             history_rows.append(
                 {
                     "date": commit_date,
                     "title": spec.title,
-                    "count": count,
-                    "commit": commit_hash[:7],
+                    "count": entry["count"],
+                    "commit": entry["commit"],
                 }
             )
 
@@ -476,6 +604,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Fetch current report files from GitHub instead of reading from --repo",
     )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Ignore existing git history cache and rebuild from full git log",
+    )
     return parser.parse_args()
 
 
@@ -530,8 +663,7 @@ def main() -> None:
 
     overview_chart_html = build_overview_chart(report_sections)
 
-    print(f"Inspecting git history in {repo_dir}...", flush=True)
-    history_df = collect_git_history(repo_dir, REPORTS)
+    history_df = collect_git_history(repo_dir, REPORTS, use_cache=not args.no_cache)
     history_chart_html = build_history_chart(history_df)
 
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
