@@ -47,6 +47,43 @@
       outline-offset: 2px;
     }
 
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: auto;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      z-index: 1000;
+    }
+
+    .skip-link:focus {
+      position: fixed;
+      left: 1rem;
+      top: 1rem;
+      width: auto;
+      height: auto;
+      padding: 0.65rem 1rem;
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+      border-radius: 6px;
+      text-decoration: none;
+      box-shadow: 0 2px 6px rgba(31, 35, 40, 0.25);
+    }
+
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -245,18 +282,29 @@
       margin-bottom: 1rem;
     }
 
+    .pane-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 650;
+    }
+
     .pane-desc {
       margin: 0.25rem 0 0;
       color: var(--muted);
       font-size: 0.925rem;
     }
 
+    .search-label {
+      width: 100%;
+      max-width: 340px;
+    }
+
     .search-box {
+      width: 100%;
       padding: 0.5rem 0.75rem;
       border: 1px solid var(--border);
       border-radius: 6px;
       font-size: 0.9rem;
-      min-width: 280px;
     }
 
     /* Data Table */
@@ -276,12 +324,17 @@
     table.data-table th {
       position: sticky;
       top: 0;
+      z-index: 1;
       background: var(--bg);
       text-align: left;
       padding: 0.6rem 0.75rem;
       border-bottom: 1px solid var(--border);
       font-weight: 600;
       white-space: nowrap;
+    }
+
+    table.data-table tr {
+      scroll-margin-top: 2.75rem;
     }
 
     table.data-table td {
@@ -298,6 +351,7 @@
       color: var(--accent);
       text-decoration: none;
       font-weight: 500;
+      scroll-margin-top: 2.75rem;
     }
 
     table.data-table a:hover {
@@ -325,6 +379,8 @@
 </head>
 
 <body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
   <header>
     <div class="container">
       <h1>Pleiades Gazetteer — Data Quality Dashboard</h1>
@@ -336,7 +392,7 @@
     </div>
   </header>
 
-  <main class="container">
+  <main id="main-content" class="container" tabindex="-1">
     <!-- Summary KPI Cards -->
     <section class="kpi-grid" aria-label="Data quality summary metrics">
       <div class="kpi-card total">
@@ -346,9 +402,7 @@
         </div>
         <div class="kpi-trend">
           <span class="delta-badge {{ total_delta_direction }}" aria-label="{{ total_delta_aria }}">
-            {% if total_delta_direction == "down" %}<span aria-hidden="true">▼</span>{% elif total_delta_direction ==
-            "up" %}<span aria-hidden="true">▲</span>{% elif total_delta_direction == "flat" %}<span
-              aria-hidden="true">—</span>{% endif %}
+            {% if total_delta_direction == "down" %}<span aria-hidden="true">▼</span>{% elif total_delta_direction == "up" %}<span aria-hidden="true">▲</span>{% elif total_delta_direction == "flat" %}<span aria-hidden="true">—</span>{% endif %}
             {{ total_delta_display }}
           </span>
           <span class="delta-context">net change</span>
@@ -356,16 +410,15 @@
       </div>
 
       {% for r in reports %}
-      <button type="button" class="kpi-card" aria-controls="pane-{{ r.slug }}" onclick="selectTab('{{ r.slug }}')">
+      <button type="button" class="kpi-card" aria-controls="pane-{{ r.slug }}"
+        onclick="selectTab('{{ r.slug }}', true)">
         <div>
           <div class="kpi-label">{{ r.title }}</div>
           <div class="kpi-value">{{ "{:,}".format(r.count) }}</div>
         </div>
         <div class="kpi-trend">
           <span class="delta-badge {{ r.delta_direction }}" aria-label="{{ r.delta_aria }}">
-            {% if r.delta_direction == "down" %}<span aria-hidden="true">▼</span>{% elif r.delta_direction == "up"
-            %}<span aria-hidden="true">▲</span>{% elif r.delta_direction == "flat" %}<span aria-hidden="true">—</span>{%
-            endif %}
+            {% if r.delta_direction == "down" %}<span aria-hidden="true">▼</span>{% elif r.delta_direction == "up" %}<span aria-hidden="true">▲</span>{% elif r.delta_direction == "flat" %}<span aria-hidden="true">—</span>{% endif %}
             {{ r.delta_display }}
           </span>
           {% if r.prev_date %}
@@ -379,20 +432,28 @@
     </section>
 
     <!-- Overview Bar Chart -->
-    <section class="panel">
-      <h2>Current Issue Counts by Category</h2>
-      {{ overview_chart_html | safe }}
+    <section class="panel" aria-labelledby="overview-chart-heading">
+      <h2 id="overview-chart-heading">Current Issue Counts by Category</h2>
+      <p class="sr-only">
+        Horizontal bar chart ranking all {{ report_count }} data quality categories by current flagged record count.
+        Exact figures and individual records are available in the summary cards above and the Report Details section below.
+      </p>
+      <div role="region" aria-label="Bar chart of current issue counts by category">
+        {{ overview_chart_html | safe }}
+      </div>
     </section>
 
     <!-- Historical Trends Chart -->
-    <section class="panel">
-      <h2>Historical Trends (Git Commit History)</h2>
+    <section class="panel" aria-labelledby="history-chart-heading">
+      <h2 id="history-chart-heading">Historical Trends (Git Commit History)</h2>
       {% if history_chart_html %}
       <p class="panel-hint">
         Click legend items to toggle categories, double-click a legend item to isolate it, or switch between Linear and
         Log scales.
       </p>
-      {{ history_chart_html | safe }}
+      <div role="region" aria-label="Line chart of historical data quality issue counts across Git commits">
+        {{ history_chart_html | safe }}
+      </div>
       {% else %}
       <p class="panel-hint">
         Historical chart unavailable — run <code>python build.py --repo path/to/pleiades.datasets</code> to include Git
@@ -402,41 +463,45 @@
     </section>
 
     <!-- Interactive Report Inspector -->
-    <section class="panel" id="inspector">
-      <h2>Report Details</h2>
-      <div class="tab-bar" role="tablist" aria-label="Quality report categories">
+    <section class="panel" id="inspector" aria-labelledby="inspector-heading">
+      <h2 id="inspector-heading">Report Details</h2>
+      <div class="tab-bar" role="tablist" aria-label="Quality report categories"
+        onkeydown="handleTablistKeydown(event)">
         {% for r in reports %}
-        <button type="button" role="tab" class="tab-btn {% if loop.first %}active{% endif %}" id="tab-{{ r.slug }}"
-          aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="pane-{{ r.slug }}"
-          data-slug="{{ r.slug }}" onclick="selectTab('{{ r.slug }}')">
+        <button type="button" role="tab" class="tab-btn {% if loop.first %}active{% endif %}"
+          id="tab-{{ r.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}"
+          tabindex="{{ '0' if loop.first else '-1' }}"
+          aria-controls="pane-{{ r.slug }}" data-slug="{{ r.slug }}"
+          onclick="selectTab('{{ r.slug }}', false)">
           {{ r.title }} ({{ "{:,}".format(r.count) }})
         </button>
         {% endfor %}
       </div>
 
       {% for r in reports %}
-      <div role="tabpanel" class="report-pane {% if loop.first %}active{% endif %}" id="pane-{{ r.slug }}"
-        aria-labelledby="tab-{{ r.slug }}">
+      <div role="tabpanel" class="report-pane {% if loop.first %}active{% endif %}"
+        id="pane-{{ r.slug }}" aria-labelledby="tab-{{ r.slug }}">
         <div class="pane-header">
           <div>
-            <strong>{{ r.filename }}</strong>
+            <h3 class="pane-title">{{ r.filename }}</h3>
             <p class="pane-desc">{{ r.description }}</p>
           </div>
-          <label>
-            <span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">
-              Filter {{ r.title }} rows
-            </span>
+          <label class="search-label">
+            <span class="sr-only">Filter {{ r.title }} rows</span>
             <input type="search" class="search-box" placeholder="Filter rows (PID, Zotero key, title, error)..."
-              oninput="filterTable('table-{{ r.slug }}', this.value)" />
+              oninput="filterTable('{{ r.slug }}', this.value)" />
           </label>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="{{ r.title }} data table">
           {{ r.table_html | safe }}
         </div>
 
         <div class="footnote">
-          Showing {{ "{:,}".format(r.shown_count) }} of {{ "{:,}".format(r.count) }} rows.
+          <span id="status-{{ r.slug }}" role="status" aria-live="polite"
+            data-shown="{{ r.shown_count }}" data-total="{{ r.count }}">
+            Showing {{ "{:,}".format(r.shown_count) }} of {{ "{:,}".format(r.count) }} rows.
+          </span>
           <a href="{{ r.raw_url }}" target="_blank" rel="noopener">Download raw file ({{ r.filename }})</a>
         </div>
       </div>
@@ -445,27 +510,71 @@
   </main>
 
   <script>
-    function selectTab(slug) {
+    function selectTab(slug, moveFocus) {
+      let activeBtn = null;
       document.querySelectorAll(".tab-btn").forEach((btn) => {
         const isActive = btn.dataset.slug === slug;
         btn.classList.toggle("active", isActive);
         btn.setAttribute("aria-selected", isActive ? "true" : "false");
+        btn.setAttribute("tabindex", isActive ? "0" : "-1");
+        if (isActive) activeBtn = btn;
       });
       document.querySelectorAll(".report-pane").forEach((pane) => {
         pane.classList.toggle("active", pane.id === "pane-" + slug);
       });
       document.getElementById("inspector").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (moveFocus && activeBtn) {
+        activeBtn.focus({ preventScroll: true });
+      }
     }
 
-    function filterTable(tableId, query) {
-      const table = document.getElementById(tableId);
+    function handleTablistKeydown(event) {
+      const tabs = Array.from(document.querySelectorAll('.tab-bar [role="tab"]'));
+      const currentIndex = tabs.indexOf(document.activeElement);
+      if (currentIndex === -1) return;
+
+      let nextIndex = null;
+      if (event.key === "ArrowRight") {
+        nextIndex = (currentIndex + 1) % tabs.length;
+      } else if (event.key === "ArrowLeft") {
+        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+      } else if (event.key === "Home") {
+        nextIndex = 0;
+      } else if (event.key === "End") {
+        nextIndex = tabs.length - 1;
+      }
+
+      if (nextIndex !== null) {
+        event.preventDefault();
+        selectTab(tabs[nextIndex].dataset.slug, true);
+      }
+    }
+
+    function filterTable(slug, query) {
+      const table = document.getElementById("table-" + slug);
+      const statusEl = document.getElementById("status-" + slug);
       if (!table) return;
+
       const needle = query.trim().toLowerCase();
       const rows = table.querySelectorAll("tbody tr");
+      let visibleCount = 0;
+
       rows.forEach((row) => {
         const match = !needle || row.textContent.toLowerCase().includes(needle);
         row.style.display = match ? "" : "none";
+        if (match) visibleCount += 1;
       });
+
+      if (statusEl) {
+        const shown = Number(statusEl.dataset.shown || rows.length).toLocaleString();
+        const total = Number(statusEl.dataset.total || rows.length).toLocaleString();
+        if (needle) {
+          statusEl.textContent =
+            "Showing " + visibleCount.toLocaleString() + " matching rows (of " + shown + " displayed, " + total + " total).";
+        } else {
+          statusEl.textContent = "Showing " + shown + " of " + total + " rows.";
+        }
+      }
     }
   </script>
 </body>
