@@ -361,6 +361,16 @@ def count_snapshot_records(content: str, kind: str) -> int:
             for line in content.splitlines()
             if line.strip() and not line.strip().startswith("#")
         )
+    if kind == "json_map":
+        try:
+            parsed = json.loads(content)
+            if isinstance(parsed, dict):
+                return len(parsed)
+            if isinstance(parsed, list):
+                return len(parsed)
+        except json.JSONDecodeError:
+            return 0
+        return 0
     reader = csv.reader(io.StringIO(content))
     rows = list(reader)
     return max(0, len(rows) - 1)  # Exclude CSV header
@@ -457,6 +467,7 @@ def collect_git_history(
     last_head = cached_data.get("last_head", "")
     reports_cache: dict[str, dict[str, dict[str, Any]]] = cached_data.get("reports", {})
 
+    # Verify cached commit history hasn't been rewritten (e.g., via rebase/force-pull)
     can_incremental = bool(last_head) and (
         last_head == current_head
         or is_valid_ancestor(repo_dir, last_head, current_head)
@@ -469,24 +480,33 @@ def collect_git_history(
         reports_cache = {}
         last_head = ""
 
+    missing_specs = [s for s in specs if s.repo_path not in reports_cache]
     new_snapshots_parsed = 0
 
-    if last_head == current_head:
+    if last_head == current_head and not missing_specs:
         print(
             f"Git history cache is up to date at {current_head[:7]} ({cache_path}).",
             flush=True,
         )
     else:
-        rev_range = f"{last_head}..{current_head}" if last_head else current_head
-        mode_desc = (
-            f"incremental ({last_head[:7]}..{current_head[:7]})"
-            if last_head
-            else "full scan"
+        print(
+            f"Scanning git history (HEAD={current_head[:7]}, "
+            f"{len(missing_specs)} uncached path(s))...",
+            flush=True,
         )
-        print(f"Scanning git history [{mode_desc}]...", flush=True)
 
         for spec in specs:
+            is_new_path = spec.repo_path not in reports_cache
+            if last_head == current_head and not is_new_path:
+                continue
+
+            rev_range = (
+                f"{last_head}..{current_head}"
+                if (last_head and not is_new_path)
+                else current_head
+            )
             spec_cache = reports_cache.setdefault(spec.repo_path, {})
+
             log_proc = subprocess.run(
                 [
                     "git",
@@ -838,25 +858,43 @@ def build_short_titles_chart(short_titles_df: pd.DataFrame, top_n: int = 25) -> 
     )
 
 
-def build_uri_coverage_chart(work_summaries: list[dict[str, Any]]) -> str:
-    """Build a stacked horizontal bar chart showing bibliographic_uri coverage across extracted works."""
-    if not work_summaries:
+def build_work_datasets_chart(work_tabs: list[dict[str, Any]]) -> str:
+    """Build a horizontal bar chart of extracted work counts annotated with their latest commit delta."""
+    if not work_tabs:
         return ""
 
+    sorted_works = sorted(work_tabs, key=lambda w: (w["count"], w["label"]))
+
+    trend_labels = {
+        "down": "Decreased since prior commit",
+        "up": "Increased since prior commit",
+        "flat": "Unchanged since prior commit",
+        "none": "No prior commit history",
+    }
+    trend_colors = {
+        "Decreased since prior commit": "#1d4ed8",
+        "Increased since prior commit": "#b91c1c",
+        "Unchanged since prior commit": "#2b5c8f",
+        "No prior commit history": "#64748b",
+    }
+
     rows: list[dict[str, Any]] = []
-    for work in sorted(work_summaries, key=lambda w: w["count"]):
-        rows.append(
-            {
-                "work": work["label"],
-                "status": "Has bibliographic_uri",
-                "count": work["with_uri_count"],
-            }
+    for w in sorted_works:
+        delta_disp = w.get("delta_display", "N/A")
+        bar_label = (
+            f"{w['count']:,} ({delta_disp})"
+            if delta_disp != "N/A"
+            else f"{w['count']:,}"
         )
         rows.append(
             {
-                "work": work["label"],
-                "status": "Missing bibliographic_uri",
-                "count": work["missing_uri_count"],
+                "work": w["label"],
+                "count": w["count"],
+                "bar_label": bar_label,
+                "trend": trend_labels[w.get("delta_direction", "none")],
+                "delta_display": delta_disp,
+                "latest_date": w.get("latest_date") or "N/A",
+                "prev_date": w.get("prev_date") or "N/A",
             }
         )
 
@@ -865,30 +903,45 @@ def build_uri_coverage_chart(work_summaries: list[dict[str, Any]]) -> str:
         chart_df,
         x="count",
         y="work",
-        color="status",
+        color="trend",
         orientation="h",
-        barmode="stack",
-        color_discrete_map={
-            "Has bibliographic_uri": "#2b5c8f",
-            "Missing bibliographic_uri": "#94a3b8",
-        },
+        text="bar_label",
+        color_discrete_map=trend_colors,
+        custom_data=["delta_display", "latest_date", "prev_date"],
         labels={
             "count": "Unlinked Citations",
             "work": "",
-            "status": "External URI Status",
+            "trend": "Change Since Prior Commit",
         },
     )
+    fig.update_traces(
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate=(
+            "<b>%{y}</b><br>"
+            "Current Citations: %{x:,}<br>"
+            "Latest Change: %{customdata[0]}<br>"
+            "Latest Commit: %{customdata[1]} (vs. %{customdata[2]})"
+            "<extra></extra>"
+        ),
+    )
+    max_count = max(w["count"] for w in sorted_works)
     fig.update_layout(
-        margin=dict(l=10, r=20, t=10, b=35),
-        height=max(320, len(work_summaries) * 26),
+        margin=dict(l=10, r=95, t=10, b=40),
+        height=max(360, len(sorted_works) * 28),
         plot_bgcolor="#ffffff",
         paper_bgcolor="#ffffff",
         font=dict(
             family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"
         ),
-        xaxis=dict(showgrid=True, gridcolor="#e5e7eb", zeroline=False),
+        xaxis=dict(
+            showgrid=True,
+            gridcolor="#e5e7eb",
+            zeroline=False,
+            range=[0, max_count * 1.16 if max_count else 10],
+        ),
         yaxis=dict(showgrid=False),
-        legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="left", x=0),
+        legend=dict(orientation="h", yanchor="top", y=-0.10, xanchor="left", x=0),
     )
     return fig.to_html(
         full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False}
@@ -1078,6 +1131,7 @@ def build_references_missing_zotero_page(
     env: jinja2.Environment,
     repo_dir: Path,
     use_remote: bool,
+    use_cache: bool,
     generated_at: str,
 ) -> None:
     """Generate dist/references-missing-zotero.html from data/references_missing_zotero/*.json."""
@@ -1098,6 +1152,7 @@ def build_references_missing_zotero_page(
     )
 
     work_tabs: list[dict[str, Any]] = []
+    work_specs: list[ReportSpec] = []
     total_extracted_citations = 0
 
     for fname in detail_filenames:
@@ -1124,11 +1179,23 @@ def build_references_missing_zotero_page(
         table_df = df[["puri", "ref_num", "formatted_citation", "bibliographic_uri"]]
         slug = f"work-{stem}"
 
+        work_specs.append(
+            ReportSpec(
+                slug=slug,
+                title=label,
+                filename=fname,
+                repo_path=rel_path,
+                raw_url=raw_url,
+                description="",
+                kind="json_map",
+            )
+        )
+
         work_tabs.append(
             {
                 "slug": slug,
                 "label": label,
-                "title": f"{label} ({fname})",
+                "title": label,  # Matched by compute_kpi_deltas
                 "tab_label": label,
                 "filename": fname,
                 "description": (
@@ -1146,10 +1213,26 @@ def build_references_missing_zotero_page(
             }
         )
 
+    work_history_df = collect_git_history(repo_dir, work_specs, use_cache=use_cache)
+    work_deltas = compute_kpi_deltas(work_history_df, work_tabs)
+
+    for w in work_tabs:
+        info = work_deltas[w["title"]]
+        delta = info["delta"]
+        w["delta"] = delta
+        w["delta_display"] = format_delta(delta)
+        w["delta_direction"] = delta_direction(delta)
+        w["delta_aria"] = describe_delta_aria(
+            delta, info["prev_date"], info["gap_days"]
+        )
+        w["latest_date"] = info["latest_date"]
+        w["prev_date"] = info["prev_date"]
+        w["gap_days"] = info["gap_days"]
+
     work_tabs.sort(key=lambda w: (-w["count"], w["filename"]))
 
     unique_short_titles = len(short_titles_df)
-    uri_coverage_chart_html = build_uri_coverage_chart(work_tabs)
+    work_datasets_chart_html = build_work_datasets_chart(work_tabs)
 
     report_tabs: list[dict[str, Any]] = [
         {
@@ -1179,7 +1262,7 @@ def build_references_missing_zotero_page(
         generated_at=generated_at,
         extracted_works_count=len(work_tabs),
         work_tabs=work_tabs,
-        uri_coverage_chart_html=uri_coverage_chart_html,
+        work_datasets_chart_html=work_datasets_chart_html,
         reports=report_tabs,
         max_table_rows=MAX_TABLE_ROWS,
     )
@@ -1248,6 +1331,7 @@ def main() -> None:
         repo_dir=repo_dir,
         use_remote=args.fetch_remote,
         generated_at=generated_at,
+        use_cache=not args.no_cache,
     )
     print("All pages built successfully.", flush=True)
 

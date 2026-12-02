@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-<!-- Summary KPI Cards (One per extracted work dataset) -->
+<!-- Summary KPI Cards (One per extracted work dataset with git commit delta) -->
 <section class="kpi-grid" aria-label="Extracted reference datasets summary metrics">
   {% for w in work_tabs %}
   <button type="button" class="kpi-card" aria-controls="pane-{{ w.slug }}"
@@ -11,21 +11,29 @@
       <div class="kpi-value">{{ "{:,}".format(w.count) }}</div>
     </div>
     <div class="kpi-trend">
-      <span class="delta-context">{{ "{:,}".format(w.with_uri_count) }} with URI · {{ "{:,}".format(w.missing_uri_count) }} without</span>
+      <span class="delta-badge {{ w.delta_direction }}" aria-label="{{ w.delta_aria }}">
+        {% if w.delta_direction == "down" %}<span aria-hidden="true">▼</span>{% elif w.delta_direction == "up" %}<span aria-hidden="true">▲</span>{% elif w.delta_direction == "flat" %}<span aria-hidden="true">—</span>{% endif %}
+        {{ w.delta_display }}
+      </span>
+      {% if w.prev_date %}
+      <span class="delta-context">vs. {{ w.prev_date }}</span>
+      {% elif w.latest_date %}
+      <span class="delta-context">since {{ w.latest_date }}</span>
+      {% endif %}
     </div>
   </button>
   {% endfor %}
 </section>
 
-<!-- External URI Coverage Across Extracted Works -->
-<section class="panel" aria-labelledby="uri-chart-heading">
-  <h2 id="uri-chart-heading">Extracted Work Datasets & External URI Coverage</h2>
+<!-- Extracted Work Datasets & Latest Change Chart -->
+<section class="panel" aria-labelledby="work-chart-heading">
+  <h2 id="work-chart-heading">Extracted Work Datasets & Latest Commit Change</h2>
   <p class="panel-hint">
-    Itemized citation counts across all {{ extracted_works_count }} extracted JSON files in <code>data/references_missing_zotero/</code>, showing how many already carry a non-Zotero <code>bibliographic_uri</code>.
+    Current unlinked citation count and signed change since the prior Git commit across all {{ extracted_works_count }} extracted JSON files in <code>data/references_missing_zotero/</code>.
   </p>
-  {% if uri_coverage_chart_html %}
-  <div role="region" aria-label="Stacked horizontal bar chart of extracted work datasets by bibliographic URI presence">
-    {{ uri_coverage_chart_html | safe }}
+  {% if work_datasets_chart_html %}
+  <div role="region" aria-label="Horizontal bar chart of extracted work datasets showing current counts and latest commit delta">
+    {{ work_datasets_chart_html | safe }}
   </div>
   {% else %}
   <p class="panel-hint">No itemized reference datasets available.</p>
