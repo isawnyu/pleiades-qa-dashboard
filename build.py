@@ -454,6 +454,31 @@ def collect_git_history(
     return df.sort_values(["title", "date"]).reset_index(drop=True)
 
 
+def compute_kpi_deltas(
+    history_df: pd.DataFrame, report_sections: list[dict[str, Any]]
+) -> dict[str, int | None]:
+    """Compute signed integer change (latest snapshot minus previous snapshot) per report title."""
+    deltas: dict[str, int | None] = {r["title"]: None for r in report_sections}
+    if history_df.empty:
+        return deltas
+
+    for title, group in history_df.groupby("title", sort=False):
+        if len(group) >= 2:
+            latest = int(group["count"].iloc[-1])
+            previous = int(group["count"].iloc[-2])
+            deltas[str(title)] = latest - previous
+    return deltas
+
+
+def format_delta(delta: int | None) -> str:
+    """Format a signed integer delta (+N, -N, 0, or N/A if fewer than 2 snapshots exist)."""
+    if delta is None:
+        return "N/A"
+    if delta == 0:
+        return "0"
+    return f"{delta:+d}"
+
+
 def build_history_chart(history_df: pd.DataFrame) -> str:
     """Build a multi-series Plotly line chart with a Linear/Log y-axis toggle."""
     if history_df.empty:
@@ -664,6 +689,23 @@ def main() -> None:
     overview_chart_html = build_overview_chart(report_sections)
 
     history_df = collect_git_history(repo_dir, REPORTS, use_cache=not args.no_cache)
+    kpi_deltas = compute_kpi_deltas(history_df, report_sections)
+
+    total_known_deltas = [d for d in kpi_deltas.values() if d is not None]
+    total_delta: int | None = sum(total_known_deltas) if total_known_deltas else None
+
+    print("\nKPI Change Summary (latest vs. previous commit):", flush=True)
+    print(f"  Total Issues: {total_issues:,} ({format_delta(total_delta)})", flush=True)
+    for section in report_sections:
+        delta = kpi_deltas.get(section["title"])
+        section["delta"] = delta
+        section["delta_display"] = format_delta(delta)
+        print(
+            f"  {section['title']}: {section['count']:,} ({section['delta_display']})",
+            flush=True,
+        )
+    print("", flush=True)
+
     history_chart_html = build_history_chart(history_df)
 
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -677,6 +719,8 @@ def main() -> None:
     output_html = template.render(
         generated_at=generated_at,
         total_issues=total_issues,
+        total_delta=total_delta,
+        total_delta_display=format_delta(total_delta),
         report_count=len(report_sections),
         overview_chart_html=overview_chart_html,
         history_chart_html=history_chart_html,
