@@ -3,17 +3,6 @@
 {% block content %}
 <!-- Summary KPI Cards -->
 <section class="kpi-grid" aria-label="References missing Zotero summary metrics">
-  <button type="button" class="kpi-card total" aria-controls="pane-short-titles"
-    onclick="selectTab('short-titles', true)">
-    <div>
-      <div class="kpi-label">Unique Short Titles</div>
-      <div class="kpi-value">{{ "{:,}".format(unique_short_titles) }}</div>
-    </div>
-    <div class="kpi-trend">
-      <span class="delta-context">{{ "{:,}".format(total_short_refs) }} total unlinked citations</span>
-    </div>
-  </button>
-
   <button type="button" class="kpi-card" aria-controls="pane-short-titles"
     onclick="selectTab('short-titles', true)">
     <div>
@@ -46,21 +35,6 @@
       <span class="delta-context">{{ "{:,}".format(total_missing_uri) }} without bibliographic_uri</span>
     </div>
   </button>
-</section>
-
-<!-- Top 25 Short Titles Chart -->
-<section class="panel" aria-labelledby="short-titles-chart-heading">
-  <h2 id="short-titles-chart-heading">Top 25 Unlinked Short Titles</h2>
-  <p class="panel-hint">
-    Most frequent short titles lacking a Zotero item URI across Pleiades place bibliographies.
-  </p>
-  {% if short_titles_chart_html %}
-  <div role="region" aria-label="Horizontal bar chart of top 25 unlinked short titles">
-    {{ short_titles_chart_html | safe }}
-  </div>
-  {% else %}
-  <p class="panel-hint">No short title frequency data available.</p>
-  {% endif %}
 </section>
 
 <!-- External URI Coverage Across Extracted Works -->

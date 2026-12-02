@@ -28,9 +28,7 @@ REPO_RAW_ROOT = "https://raw.githubusercontent.com/isawnyu/pleiades.datasets/mai
 DATA_QUALITY_BASE_URL = f"{REPO_RAW_ROOT}/data_quality"
 ZOTERO_ERRORS_URL = f"{REPO_RAW_ROOT}/bibliography/pleiades_zotero_errors.txt"
 REFS_MISSING_ZOTERO_BASE_URL = f"{REPO_RAW_ROOT}/references_missing_zotero"
-REFS_MISSING_ZOTERO_API_URL = (
-    "https://api.github.com/repos/isawnyu/pleiades.datasets/contents/data/references_missing_zotero"
-)
+REFS_MISSING_ZOTERO_API_URL = "https://api.github.com/repos/isawnyu/pleiades.datasets/contents/data/references_missing_zotero"
 
 ZOTERO_ITEM_BASE = "https://www.zotero.org/groups/2533/items/"
 PLEIADES_PLACE_BASE = "https://pleiades.stoa.org/places/"
@@ -241,7 +239,10 @@ def list_missing_zotero_detail_files(repo_dir: Path, use_remote: bool) -> list[s
         try:
             req = urllib.request.Request(
                 REFS_MISSING_ZOTERO_API_URL,
-                headers={"User-Agent": f"{APP_NAME}/1.0", "Accept": "application/vnd.github+json"},
+                headers={
+                    "User-Agent": f"{APP_NAME}/1.0",
+                    "Accept": "application/vnd.github+json",
+                },
             )
             with urllib.request.urlopen(req) as resp:
                 entries = json.loads(resp.read().decode("utf-8", errors="replace"))
@@ -269,7 +270,9 @@ def list_missing_zotero_detail_files(repo_dir: Path, use_remote: bool) -> list[s
     )
 
 
-def load_csv(spec: ReportSpec, repo_dir: Path, use_remote: bool = False) -> pd.DataFrame:
+def load_csv(
+    spec: ReportSpec, repo_dir: Path, use_remote: bool = False
+) -> pd.DataFrame:
     """Load a CSV from the local repository (or GitHub if use_remote=True) and drop coordinates."""
     source: str | Path = spec.raw_url if use_remote else (repo_dir / spec.repo_path)
     try:
@@ -280,7 +283,12 @@ def load_csv(spec: ReportSpec, repo_dir: Path, use_remote: bool = False) -> pd.D
         if cols_to_drop:
             df = df.drop(columns=cols_to_drop)
         return df
-    except (FileNotFoundError, OSError, urllib.error.URLError, pd.errors.EmptyDataError) as exc:
+    except (
+        FileNotFoundError,
+        OSError,
+        urllib.error.URLError,
+        pd.errors.EmptyDataError,
+    ) as exc:
         print(f"[WARN] Could not load {spec.filename} from {source}: {exc}")
         return pd.DataFrame()
 
@@ -337,9 +345,9 @@ def load_zotero_errors(
 
     df = pd.DataFrame(records)
     if not df.empty:
-        df = df.sort_values(by=["pid_count", "zotkey"], ascending=[False, True]).reset_index(
-            drop=True
-        )
+        df = df.sort_values(
+            by=["pid_count", "zotkey"], ascending=[False, True]
+        ).reset_index(drop=True)
     return df
 
 
@@ -409,7 +417,15 @@ def is_valid_ancestor(repo_dir: Path, old_commit: str, new_commit: str) -> bool:
     if not old_commit:
         return False
     proc = subprocess.run(
-        ["git", "-C", str(repo_dir), "merge-base", "--is-ancestor", old_commit, new_commit],
+        [
+            "git",
+            "-C",
+            str(repo_dir),
+            "merge-base",
+            "--is-ancestor",
+            old_commit,
+            new_commit,
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -442,21 +458,31 @@ def collect_git_history(
     reports_cache: dict[str, dict[str, dict[str, Any]]] = cached_data.get("reports", {})
 
     can_incremental = bool(last_head) and (
-        last_head == current_head or is_valid_ancestor(repo_dir, last_head, current_head)
+        last_head == current_head
+        or is_valid_ancestor(repo_dir, last_head, current_head)
     )
     if not can_incremental:
         if last_head:
-            print("[INFO] Cached commit is not an ancestor of HEAD; rebuilding history cache.")
+            print(
+                "[INFO] Cached commit is not an ancestor of HEAD; rebuilding history cache."
+            )
         reports_cache = {}
         last_head = ""
 
     new_snapshots_parsed = 0
 
     if last_head == current_head:
-        print(f"Git history cache is up to date at {current_head[:7]} ({cache_path}).", flush=True)
+        print(
+            f"Git history cache is up to date at {current_head[:7]} ({cache_path}).",
+            flush=True,
+        )
     else:
         rev_range = f"{last_head}..{current_head}" if last_head else current_head
-        mode_desc = f"incremental ({last_head[:7]}..{current_head[:7]})" if last_head else "full scan"
+        mode_desc = (
+            f"incremental ({last_head[:7]}..{current_head[:7]})"
+            if last_head
+            else "full scan"
+        )
         print(f"Scanning git history [{mode_desc}]...", flush=True)
 
         for spec in specs:
@@ -478,7 +504,9 @@ def collect_git_history(
                 check=False,
             )
             if log_proc.returncode != 0:
-                print(f"[WARN] git log failed for {spec.repo_path}: {log_proc.stderr.strip()}")
+                print(
+                    f"[WARN] git log failed for {spec.repo_path}: {log_proc.stderr.strip()}"
+                )
                 continue
 
             commits_by_date: dict[str, str] = {}
@@ -490,7 +518,13 @@ def collect_git_history(
 
             for commit_date, commit_hash in commits_by_date.items():
                 show_proc = subprocess.run(
-                    ["git", "-C", str(repo_dir), "show", f"{commit_hash}:{spec.repo_path}"],
+                    [
+                        "git",
+                        "-C",
+                        str(repo_dir),
+                        "show",
+                        f"{commit_hash}:{spec.repo_path}",
+                    ],
                     capture_output=True,
                     text=True,
                     errors="replace",
@@ -593,7 +627,7 @@ def delta_direction(delta: int | None) -> str:
     if delta < 0:
         return "down"  # Improvement: fewer QA issues
     if delta > 0:
-        return "up"    # Regression: more QA issues
+        return "up"  # Regression: more QA issues
     return "flat"
 
 
@@ -638,7 +672,9 @@ def build_history_chart(history_df: pd.DataFrame) -> str:
         plot_bgcolor="#ffffff",
         paper_bgcolor="#ffffff",
         hovermode="x unified",
-        font=dict(family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"),
+        font=dict(
+            family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"
+        ),
         xaxis=dict(showgrid=True, gridcolor="#e5e7eb", zeroline=False),
         yaxis=dict(showgrid=True, gridcolor="#e5e7eb", zeroline=False, type="linear"),
         legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="left", x=0),
@@ -666,7 +702,9 @@ def build_history_chart(history_df: pd.DataFrame) -> str:
             )
         ],
     )
-    return fig.to_html(full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False})
+    return fig.to_html(
+        full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False}
+    )
 
 
 def format_cell(col_name: str, value: Any) -> str:
@@ -707,7 +745,9 @@ def format_cell(col_name: str, value: Any) -> str:
     return html.escape(text)
 
 
-def dataframe_to_html_table(df: pd.DataFrame, table_id: str, max_rows: int = MAX_TABLE_ROWS) -> str:
+def dataframe_to_html_table(
+    df: pd.DataFrame, table_id: str, max_rows: int = MAX_TABLE_ROWS
+) -> str:
     """Render a clean, deterministic HTML table with clickable Pleiades & Zotero links."""
     if df.empty:
         return '<p class="empty-msg">No records reported in this file.</p>'
@@ -752,11 +792,15 @@ def build_overview_chart(summary_rows: list[dict[str, Any]]) -> str:
         height=480,
         plot_bgcolor="#ffffff",
         paper_bgcolor="#ffffff",
-        font=dict(family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"),
+        font=dict(
+            family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"
+        ),
         xaxis=dict(showgrid=True, gridcolor="#e5e7eb", zeroline=False),
         yaxis=dict(showgrid=False),
     )
-    return fig.to_html(full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False})
+    return fig.to_html(
+        full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False}
+    )
 
 
 def build_short_titles_chart(short_titles_df: pd.DataFrame, top_n: int = 25) -> str:
@@ -783,11 +827,15 @@ def build_short_titles_chart(short_titles_df: pd.DataFrame, top_n: int = 25) -> 
         height=max(420, len(top_df) * 24),
         plot_bgcolor="#ffffff",
         paper_bgcolor="#ffffff",
-        font=dict(family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"),
+        font=dict(
+            family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"
+        ),
         xaxis=dict(showgrid=True, gridcolor="#e5e7eb", zeroline=False),
         yaxis=dict(showgrid=False),
     )
-    return fig.to_html(full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False})
+    return fig.to_html(
+        full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False}
+    )
 
 
 def build_uri_coverage_chart(work_summaries: list[dict[str, Any]]) -> str:
@@ -835,12 +883,16 @@ def build_uri_coverage_chart(work_summaries: list[dict[str, Any]]) -> str:
         height=max(320, len(work_summaries) * 26),
         plot_bgcolor="#ffffff",
         paper_bgcolor="#ffffff",
-        font=dict(family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"),
+        font=dict(
+            family="system-ui, -apple-system, sans-serif", size=13, color="#1f2937"
+        ),
         xaxis=dict(showgrid=True, gridcolor="#e5e7eb", zeroline=False),
         yaxis=dict(showgrid=False),
         legend=dict(orientation="h", yanchor="top", y=-0.12, xanchor="left", x=0),
     )
-    return fig.to_html(full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False})
+    return fig.to_html(
+        full_html=False, include_plotlyjs="cdn", config={"displayModeBar": False}
+    )
 
 
 def parse_short_titles_json(raw_data: Any) -> pd.DataFrame:
@@ -850,9 +902,14 @@ def parse_short_titles_json(raw_data: Any) -> pd.DataFrame:
         for entry in raw_data:
             if isinstance(entry, (list, tuple)) and len(entry) >= 2:
                 rows.append({"short_title": str(entry[0]), "count": int(entry[1])})
-            elif isinstance(entry, dict) and "short_title" in entry and "count" in entry:
+            elif (
+                isinstance(entry, dict) and "short_title" in entry and "count" in entry
+            ):
                 rows.append(
-                    {"short_title": str(entry["short_title"]), "count": int(entry["count"])}
+                    {
+                        "short_title": str(entry["short_title"]),
+                        "count": int(entry["count"]),
+                    }
                 )
     elif isinstance(raw_data, dict):
         for title, count in raw_data.items():
@@ -862,9 +919,9 @@ def parse_short_titles_json(raw_data: Any) -> pd.DataFrame:
     if df.empty:
         return df
 
-    df = df.sort_values(by=["count", "short_title"], ascending=[False, True]).reset_index(
-        drop=True
-    )
+    df = df.sort_values(
+        by=["count", "short_title"], ascending=[False, True]
+    ).reset_index(drop=True)
     total_refs = int(df["count"].sum())
     df["share"] = (df["count"] / total_refs * 100).map(lambda v: f"{v:.2f}%")
     df.insert(0, "rank", range(1, len(df) + 1))
@@ -955,7 +1012,10 @@ def build_quality_page(
     ]
     total_delta: int | None = sum(total_known_deltas) if total_known_deltas else None
 
-    print("\nKPI Day-over-Day Change Summary (latest commit date vs. prior commit date):", flush=True)
+    print(
+        "\nKPI Day-over-Day Change Summary (latest commit date vs. prior commit date):",
+        flush=True,
+    )
     print(f"  Total Issues: {total_issues:,} ({format_delta(total_delta)})", flush=True)
     for section in report_sections:
         info = kpi_deltas[section["title"]]
@@ -1008,7 +1068,10 @@ def build_quality_page(
 
     out_path = DIST_DIR / "index.html"
     out_path.write_text(output_html, encoding="utf-8")
-    print(f"Wrote {out_path.resolve()} ({total_issues:,} total flagged records).", flush=True)
+    print(
+        f"Wrote {out_path.resolve()} ({total_issues:,} total flagged records).",
+        flush=True,
+    )
 
 
 def build_references_missing_zotero_page(
@@ -1027,7 +1090,6 @@ def build_references_missing_zotero_page(
         short_titles_path, short_titles_url, repo_dir, use_remote
     )
     short_titles_df = parse_short_titles_json(raw_short_titles)
-    total_short_refs = int(short_titles_df["count"].sum()) if not short_titles_df.empty else 0
 
     detail_filenames = list_missing_zotero_detail_files(repo_dir, use_remote)
     print(
@@ -1054,7 +1116,6 @@ def build_references_missing_zotero_page(
         total_with_uri += with_uri
 
         stem = Path(fname).stem
-        # Derive a readable label from the first citation prefix if available, fallback to stem
         first_cit = str(df.iloc[0]["formatted_citation"])
         label = stem.upper() if len(stem) <= 4 else stem.replace("-", " ").title()
         if first_cit:
@@ -1087,18 +1148,18 @@ def build_references_missing_zotero_page(
             }
         )
 
-    # Sort extracted work tabs descending by citation count so RE, TAVO, TM appear first
     work_tabs.sort(key=lambda w: (-w["count"], w["filename"]))
 
     unique_short_titles = len(short_titles_df)
     top_short_title = (
-        str(short_titles_df.iloc[0]["short_title"]) if not short_titles_df.empty else "N/A"
+        str(short_titles_df.iloc[0]["short_title"])
+        if not short_titles_df.empty
+        else "N/A"
     )
     top_short_count = (
         int(short_titles_df.iloc[0]["count"]) if not short_titles_df.empty else 0
     )
 
-    short_titles_chart_html = build_short_titles_chart(short_titles_df, top_n=25)
     uri_coverage_chart_html = build_uri_coverage_chart(work_tabs)
 
     report_tabs: list[dict[str, Any]] = [
@@ -1127,15 +1188,12 @@ def build_references_missing_zotero_page(
         active_nav="refs-missing-zotero",
         nav_pages=NAV_PAGES,
         generated_at=generated_at,
-        unique_short_titles=unique_short_titles,
-        total_short_refs=total_short_refs,
         top_short_title=top_short_title,
         top_short_count=top_short_count,
         extracted_works_count=len(work_tabs),
         total_extracted_citations=total_extracted_citations,
         total_with_uri=total_with_uri,
         total_missing_uri=total_extracted_citations - total_with_uri,
-        short_titles_chart_html=short_titles_chart_html,
         uri_coverage_chart_html=uri_coverage_chart_html,
         reports=report_tabs,
         max_table_rows=MAX_TABLE_ROWS,
@@ -1151,7 +1209,9 @@ def build_references_missing_zotero_page(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Build static Pleiades Data Quality dashboard.")
+    parser = argparse.ArgumentParser(
+        description="Build static Pleiades Data Quality dashboard."
+    )
     parser.add_argument(
         "--repo",
         type=Path,
