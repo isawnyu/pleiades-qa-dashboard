@@ -456,18 +456,45 @@ def collect_git_history(
 
 def compute_kpi_deltas(
     history_df: pd.DataFrame, report_sections: list[dict[str, Any]]
-) -> dict[str, int | None]:
-    """Compute signed integer change (latest snapshot minus previous snapshot) per report title."""
-    deltas: dict[str, int | None] = {r["title"]: None for r in report_sections}
+) -> dict[str, dict[str, Any]]:
+    """Compute day-over-day signed change per report, reaching back to the prior commit date on quiet days."""
+    results: dict[str, dict[str, Any]] = {
+        r["title"]: {
+            "delta": None,
+            "latest_date": None,
+            "prev_date": None,
+            "gap_days": None,
+        }
+        for r in report_sections
+    }
     if history_df.empty:
-        return deltas
+        return results
 
     for title, group in history_df.groupby("title", sort=False):
-        if len(group) >= 2:
-            latest = int(group["count"].iloc[-1])
-            previous = int(group["count"].iloc[-2])
-            deltas[str(title)] = latest - previous
-    return deltas
+        daily = group.sort_values("date").drop_duplicates(subset=["date"], keep="last")
+        latest_row = daily.iloc[-1]
+        latest_date = latest_row["date"].date()
+
+        if len(daily) >= 2:
+            prev_row = daily.iloc[-2]
+            prev_date = prev_row["date"].date()
+            delta = int(latest_row["count"]) - int(prev_row["count"])
+            gap_days = (latest_date - prev_date).days
+            results[str(title)] = {
+                "delta": delta,
+                "latest_date": latest_date.isoformat(),
+                "prev_date": prev_date.isoformat(),
+                "gap_days": gap_days,
+            }
+        else:
+            results[str(title)] = {
+                "delta": None,
+                "latest_date": latest_date.isoformat(),
+                "prev_date": None,
+                "gap_days": None,
+            }
+
+    return results
 
 
 def format_delta(delta: int | None) -> str:
@@ -691,19 +718,35 @@ def main() -> None:
     history_df = collect_git_history(repo_dir, REPORTS, use_cache=not args.no_cache)
     kpi_deltas = compute_kpi_deltas(history_df, report_sections)
 
-    total_known_deltas = [d for d in kpi_deltas.values() if d is not None]
+    total_known_deltas = [
+        info["delta"] for info in kpi_deltas.values() if info["delta"] is not None
+    ]
     total_delta: int | None = sum(total_known_deltas) if total_known_deltas else None
 
-    print("\nKPI Change Summary (latest vs. previous commit):", flush=True)
+    print("\nKPI Day-over-Day Change Summary (latest commit date vs. prior commit date):", flush=True)
     print(f"  Total Issues: {total_issues:,} ({format_delta(total_delta)})", flush=True)
     for section in report_sections:
-        delta = kpi_deltas.get(section["title"])
+        info = kpi_deltas[section["title"]]
+        delta = info["delta"]
         section["delta"] = delta
         section["delta_display"] = format_delta(delta)
-        print(
-            f"  {section['title']}: {section['count']:,} ({section['delta_display']})",
-            flush=True,
-        )
+        section["latest_date"] = info["latest_date"]
+        section["prev_date"] = info["prev_date"]
+        section["gap_days"] = info["gap_days"]
+
+        if info["prev_date"]:
+            gap_note = (
+                f"{info['latest_date']} vs. {info['prev_date']}"
+                if info["gap_days"] == 1
+                else f"{info['latest_date']} vs. {info['prev_date']}, {info['gap_days']}d gap"
+            )
+            detail = f"{section['delta_display']} ({gap_note})"
+        elif info["latest_date"]:
+            detail = f"{section['delta_display']} (only commit: {info['latest_date']})"
+        else:
+            detail = section["delta_display"]
+
+        print(f"  {section['title']}: {section['count']:,} [{detail}]", flush=True)
     print("", flush=True)
 
     history_chart_html = build_history_chart(history_df)
